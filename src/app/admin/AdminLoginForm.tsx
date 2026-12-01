@@ -16,7 +16,10 @@ export default function AdminLoginForm() {
     setSubmitting(true);
     setErrorMsg(null);
 
-    const res = await adminLogin(password, email);
+    const res = await adminLogin(password, email).catch(() => ({
+      success: false as const,
+      error: "The server couldn't be reached. Check your connection and try again.",
+    }));
     setSubmitting(false);
 
     if (res.success) {

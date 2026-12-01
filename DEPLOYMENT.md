@@ -43,6 +43,7 @@ NEXT_PUBLIC_SITE_URL=https://idealhealthcarestaff.com
    - `resumes` Private Storage Bucket: Configured with Row Level Security (RLS) so resumes are never publicly readable.
 5. Run `supabase/migrations/20250102000000_staff_users.sql` (staff logins).
 6. Run `supabase/migrations/20250103000000_talent_pool.sql` (talent pool, referrals and recruiter dashboard). It is safe to run more than once and copies past applicants into the talent pool.
+7. Run `supabase/migrations/20250104000000_login_attempts.sql` (limits staff sign-in attempts across all servers).
 
 ---
 

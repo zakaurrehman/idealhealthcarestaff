@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { getJobBySlug, getJobs } from "@/lib/db";
+import { DatabaseError, getJobBySlug, getJobs } from "@/lib/db";
 import {
   ArrowRight,
   Briefcase,
@@ -71,7 +71,10 @@ export default async function JobDetailPage(props: JobDetailPageProps) {
     notFound();
   }
 
-  const { jobs: allJobs } = await getJobs();
+  const { jobs: allJobs } = await getJobs().catch((e) => {
+    if (e instanceof DatabaseError) return { jobs: [] };
+    throw e;
+  });
   const relatedJobs = allJobs
     .filter((j) => j.id !== job.id && (j.department === job.department || j.locationState === job.locationState))
     .slice(0, 2);
@@ -101,7 +104,7 @@ export default async function JobDetailPage(props: JobDetailPageProps) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jobPostingJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jobPostingJsonLd).replace(/</g, "\\u003c") }}
       />
 
       {/* Header */}

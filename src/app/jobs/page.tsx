@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, ChevronRight, Phone, SearchX } from "lucide-react";
-import { getJobs } from "@/lib/db";
+import { DatabaseError, getJobs } from "@/lib/db";
 import JobCard from "@/components/JobCard";
 import JobFilters from "@/components/JobFilters";
 import { ImageReveal, Reveal, Stagger, StaggerItem } from "@/components/motion/Reveal";
@@ -40,7 +40,12 @@ export default async function JobsPage(props: JobsPageProps) {
     sortBy: searchParams.sortBy || "newest",
   };
 
-  const { jobs, total } = await getJobs(filters);
+  const { jobs, total, unavailable } = await getJobs(filters)
+    .then((r) => ({ ...r, unavailable: false }))
+    .catch((e) => {
+      if (e instanceof DatabaseError) return { jobs: [], total: 0, unavailable: true };
+      throw e;
+    });
 
   return (
     <>
@@ -79,8 +84,14 @@ export default async function JobsPage(props: JobsPageProps) {
                 <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-brand-bright" />
               </span>
               <span>
-                <strong className="font-semibold text-ink">{total}</strong> active{" "}
-                {total === 1 ? "opening" : "openings"}
+              {unavailable ? (
+                "Openings are temporarily unavailable"
+              ) : (
+                <>
+                  <strong className="font-semibold text-ink">{total}</strong> active{" "}
+                  {total === 1 ? "opening" : "openings"}
+                </>
+              )}
               </span>
             </p>
             </div>
@@ -116,7 +127,7 @@ export default async function JobsPage(props: JobsPageProps) {
         </Suspense>
 
         {/* Results meta */}
-        <div className="mb-6 flex items-center justify-between gap-4" aria-live="polite">
+        <div className={`mb-6 items-center justify-between gap-4 ${unavailable ? "hidden" : "flex"}`} aria-live="polite">
           <p className="text-[0.9375rem] text-ink-2">
             Showing <strong className="font-semibold text-ink">{jobs.length}</strong>{" "}
             {jobs.length === 1 ? "position" : "positions"}
@@ -141,15 +152,25 @@ export default async function JobsPage(props: JobsPageProps) {
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-2 text-ink-3">
               <SearchX className="h-7 w-7" aria-hidden />
             </div>
-            <h2 className="mt-5 font-display text-xl font-medium text-ink">No matching clinical jobs found</h2>
+            <h2 className="mt-5 font-display text-xl font-medium text-ink">
+              {unavailable ? "We can't load jobs right now" : "No matching clinical jobs found"}
+            </h2>
             <p className="mt-2 leading-relaxed text-ink-3">
-              We couldn&apos;t find positions matching your criteria. Try adjusting or resetting your specialty and
-              location filters.
+              {unavailable
+                ? "Please try again in a moment, or call us and we'll tell you what's open."
+                : "We couldn't find positions matching your criteria. Try adjusting or resetting your specialty and location filters."}
             </p>
             <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
-              <Link href="/jobs" className="btn-accent">
-                Clear all filters
-              </Link>
+              {unavailable ? (
+                <a href={COMPANY_INFO.phoneHref} className="btn-accent">
+                  <Phone className="h-4 w-4" aria-hidden />
+                  {COMPANY_INFO.phone}
+                </a>
+              ) : (
+                <Link href="/jobs" className="btn-accent">
+                  Clear all filters
+                </Link>
+              )}
               <Link href="/join" className="btn-secondary">
                 Join our talent network
               </Link>

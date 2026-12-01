@@ -12,7 +12,7 @@ import type {
   ReferralStatus,
 } from "@/types";
 import { getAdminSession } from "@/app/actions/admin";
-import { getJobById } from "@/lib/db";
+import { DatabaseError, getJobByIdAdmin } from "@/lib/db";
 import { notifyStaff } from "@/lib/email";
 import { US_STATES } from "@/lib/constants";
 import {
@@ -301,13 +301,14 @@ interface Actor {
 }
 
 async function guarded<T>(need: Need, run: (actor: Actor) => Promise<T>): Promise<AdminResult<T>> {
-  const session = await getAdminSession();
-  if (!session) return { success: false, error: "Your session has expired. Please sign in again." };
-  if (!allowed(session, need)) return { success: false, error: "Your account doesn't have permission to do this." };
   try {
+    const session = await getAdminSession();
+    if (!session) return { success: false, error: "Your session has expired. Please sign in again." };
+    if (!allowed(session, need)) return { success: false, error: "Your account doesn't have permission to do this." };
     const actor = { id: session.staffId ?? SUPER_ADMIN_ASSIGNEE, name: session.name || session.email || "Super Admin" };
     return { success: true, data: await run(actor) };
   } catch (e) {
+    if (e instanceof DatabaseError) return { success: false, error: e.message };
     if (e instanceof TalentStoreError) return { success: false, error: e.message, setupNeeded: e.setupNeeded };
     console.error("Talent action failed:", e);
     return { success: false, error: "Something went wrong. Please try again." };
@@ -364,7 +365,7 @@ export async function adminListRecruiters(): Promise<AdminResult<{ id: string; n
 
 export async function adminMatchCandidates(jobId: string): Promise<AdminResult<CandidateMatch[]>> {
   return guarded("candidates.view", async () => {
-    const job = await getJobById(String(jobId));
+    const job = await getJobByIdAdmin(String(jobId));
     if (!job) throw new TalentStoreError("This job no longer exists.");
     return matchCandidatesForJob(job);
   });
@@ -381,7 +382,7 @@ export async function adminSetCandidateStatus(id: string, status: CandidateStatu
     if (!CANDIDATE_STATUSES.some((s) => s.value === status)) throw new TalentStoreError("Unknown status.");
     const before = await load(id);
     if (before.status === status) return before;
-    const job = jobId ? await getJobById(String(jobId)) : null;
+    const job = jobId ? await getJobByIdAdmin(String(jobId)) : null;
     const updated = await updateCandidate(before.id, { status });
     await addActivity(
       before.id,

@@ -14,7 +14,7 @@ import {
   UserCheck,
   UserPlus,
 } from "lucide-react";
-import { getJobs } from "@/lib/db";
+import { DatabaseError, getJobs } from "@/lib/db";
 import JobCard from "@/components/JobCard";
 import HomeHero from "@/components/home/HomeHero";
 import AudienceTabs from "@/components/home/AudienceTabs";
@@ -116,7 +116,11 @@ const TRENDING = [
 ];
 
 export default async function HomePage() {
-  const { jobs, total } = await getJobs();
+  // The rest of the homepage is still useful when jobs can't be loaded.
+  const { jobs, total } = await getJobs().catch((e) => {
+    if (e instanceof DatabaseError) return { jobs: [], total: 0 };
+    throw e;
+  });
   const featuredJobs = jobs.slice(0, 4);
   const openPositions = total || jobs.length;
 
@@ -210,9 +214,9 @@ export default async function HomePage() {
 
         {/* Facts — all derived from real data or stated service levels */}
         <div className="container-page">
-          <Stagger className="mt-16 grid grid-cols-2 gap-y-10 lg:grid-cols-4" as="ul">
+          <Stagger className={`mt-16 grid gap-y-10 ${openPositions > 0 ? "grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"}`} as="ul">
             {[
-              { value: <CountUp value={openPositions} />, label: "Open positions right now" },
+              ...(openPositions > 0 ? [{ value: <CountUp value={openPositions} />, label: "Open positions right now" }] : []),
               { value: <CountUp value={SPECIALTIES.length} />, label: "Clinical specialties supported" },
               { value: "24–48h", label: "Candidate presentation for urgent needs" },
               { value: "Day 1", label: "Medical, dental & vision eligibility" },
@@ -260,6 +264,7 @@ export default async function HomePage() {
       {/* ================================================================
           FEATURED JOBS
           ================================================================ */}
+      {featuredJobs.length > 0 && (
       <section className="section border-y border-line bg-surface-2/60">
         <div className="container-page">
           <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
@@ -285,6 +290,7 @@ export default async function HomePage() {
           </Stagger>
         </div>
       </section>
+      )}
 
       {/* ================================================================
           SPECIALTIES

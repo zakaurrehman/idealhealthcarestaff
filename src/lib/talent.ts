@@ -13,6 +13,7 @@ import type {
 } from "@/types";
 import { getSupabaseAdmin, isSupabaseAdminConfigured } from "./supabase";
 import { getApplications, getStaffUsers } from "./db";
+import { searchPattern } from "./search";
 import { AVAILABILITY_OPTIONS, CANDIDATE_SPECIALTIES, MAX_RESUME_BYTES, isLicenseActive } from "./talent-options";
 
 /* ====================================================================
@@ -89,17 +90,6 @@ export function endOfBusinessDay(): string {
   const end = new Date(laWall);
   end.setHours(23, 59, 59, 999);
   return new Date(end.getTime() - offset).toISOString();
-}
-
-/**
- * Keeps PostgREST filter strings well-formed: letters, digits and a few safe symbols only.
- * Everything else becomes a wildcard, so "(214) 555" still finds "(214) 555-0194".
- */
-function cleanTerm(value: string) {
-  return value
-    .slice(0, 80)
-    .replace(/[^\p{L}\p{N}@.+'-]+/gu, "*")
-    .replace(/^\*+|\*+$/g, "");
 }
 
 /* ── Row mapping ─────────────────────────────────────────────────── */
@@ -646,7 +636,7 @@ export async function searchCandidates(
   }
 
   let q = client.from("candidates").select("*", { count: "exact" });
-  const term = f.q ? cleanTerm(f.q) : "";
+  const term = f.q ? searchPattern(f.q) : "";
   if (term) {
     q = q.or(
       ["full_name", "email", "phone", "skills", "subspecialty", "license_number"].map((col) => `${col}.ilike.*${term}*`).join(",")
@@ -654,12 +644,12 @@ export async function searchCandidates(
   }
   if (f.specialty) q = q.eq("specialty", f.specialty);
   if (f.subspecialty) {
-    const sub = cleanTerm(f.subspecialty);
+    const sub = searchPattern(f.subspecialty);
     if (sub) q = q.ilike("subspecialty", `%${sub.replace(/\*/g, "%")}%`);
   }
   if (f.state && /^[A-Z]{2}$/.test(f.state)) q = q.or(`current_state.eq.${f.state},preferred_states.cs.{${f.state}}`);
   if (f.city) {
-    const city = cleanTerm(f.city);
+    const city = searchPattern(f.city);
     if (city) q = q.or(`current_city.ilike.*${city}*,preferred_cities.ilike.*${city}*`);
   }
   if (f.minYears) q = q.gte("years_experience", f.minYears);

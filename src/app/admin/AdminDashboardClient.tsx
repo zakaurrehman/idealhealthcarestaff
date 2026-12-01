@@ -72,6 +72,13 @@ import {
   type JobPreviewData,
 } from "./AdminFormKit";
 
+const OFFLINE = "The server couldn't be reached, so nothing was changed. Check your connection and try again.";
+
+/** A dropped connection becomes an ordinary error result instead of a silent failure. */
+function call<T extends { success: boolean; error?: string }>(action: Promise<T>): Promise<T | { success: false; error: string }> {
+  return action.catch(() => ({ success: false as const, error: OFFLINE }));
+}
+
 const EMPTY_JOB_PREVIEW: JobPreviewData = {
   title: "",
   department: "Nursing",
@@ -237,7 +244,7 @@ export default function AdminDashboardClient({
     setJobFormError(null);
 
     const formData = new FormData(e.currentTarget);
-    const res = await adminCreateJob(formData);
+    const res = await call(adminCreateJob(formData));
 
     setJobFormSubmitting(false);
     if (!res.success) {
@@ -255,7 +262,7 @@ export default function AdminDashboardClient({
 
   // Job Status Change Handler
   const handleJobStatusChange = async (id: string, status: "draft" | "published" | "closed") => {
-    const res = await adminSetJobStatus(id, status);
+    const res = await call(adminSetJobStatus(id, status));
     if (res.success) {
       setJobs(jobs.map(j => j.id === id ? { ...j, status } : j));
       showNotification(`Job status updated to ${status}.`);
@@ -266,7 +273,7 @@ export default function AdminDashboardClient({
 
   // Application Status Change Handler
   const handleAppStatusChange = async (id: string, status: ApplicationStatus) => {
-    const res = await adminSetApplicationStatus(id, status);
+    const res = await call(adminSetApplicationStatus(id, status));
     if (res.success) {
       setApplications(applications.map(a => a.id === id ? { ...a, status } : a));
       showNotification(`Application status updated to ${status}.`);
@@ -277,7 +284,7 @@ export default function AdminDashboardClient({
 
   // Facility Inquiry Status Change Handler
   const handleInquiryStatusChange = async (id: string, status: FacilityInquiryStatus) => {
-    const res = await adminSetInquiryStatus(id, status);
+    const res = await call(adminSetInquiryStatus(id, status));
     if (res.success) {
       setInquiries(inquiries.map(i => i.id === id ? { ...i, status } : i));
       showNotification(`Facility order status updated to ${status}.`);
@@ -326,7 +333,11 @@ export default function AdminDashboardClient({
     setCsvImporting(true);
     setCsvReport(null);
 
-    const res = await adminImportCsvJobs(csvParsedRows);
+    const res = await adminImportCsvJobs(csvParsedRows).catch(() => ({
+      imported: 0,
+      failed: csvParsedRows.length,
+      errors: ["The connection was lost during the import. Check the Jobs tab before trying again, as some rows may have been saved."],
+    }));
     setCsvImporting(false);
     setCsvReport(res);
 
@@ -413,12 +424,12 @@ export default function AdminDashboardClient({
     setStaffFormSubmitting(true);
     setStaffFormError(null);
 
-    const res = await adminCreateStaffUser({
+    const res = await call(adminCreateStaffUser({
       name: newStaffName,
       email: newStaffEmail,
       password: newStaffPassword,
       permissions: newStaffPermissions,
-    });
+    }));
 
     setStaffFormSubmitting(false);
     if (!res.success) {
@@ -439,7 +450,7 @@ export default function AdminDashboardClient({
     setStaffFormSubmitting(true);
     setStaffFormError(null);
 
-    const res = await adminUpdateStaffPermissions(editPermissionsStaff.id, editingPermissions);
+    const res = await call(adminUpdateStaffPermissions(editPermissionsStaff.id, editingPermissions));
     setStaffFormSubmitting(false);
 
     if (!res.success) {
@@ -457,7 +468,7 @@ export default function AdminDashboardClient({
     setStaffFormSubmitting(true);
     setStaffFormError(null);
 
-    const res = await adminResetStaffPassword(resetPasswordStaff.id, newPasswordVal);
+    const res = await call(adminResetStaffPassword(resetPasswordStaff.id, newPasswordVal));
     setStaffFormSubmitting(false);
 
     if (!res.success) {
@@ -862,10 +873,12 @@ export default function AdminDashboardClient({
                           <button
                             onClick={async () => {
                               const newActive = !s.isActive;
-                              const res = await adminToggleStaffActive(s.id, newActive);
+                              const res = await call(adminToggleStaffActive(s.id, newActive));
                               if (res.success && res.staff) {
                                 setStaffUsers(staffUsers.map(u => u.id === s.id ? res.staff! : u));
                                 showNotification(`Account for ${s.name} ${newActive ? 'activated' : 'deactivated'}.`);
+                              } else {
+                                alert("Error: " + (res.error || OFFLINE));
                               }
                             }}
                             className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors shadow-sm ${
@@ -879,11 +892,13 @@ export default function AdminDashboardClient({
                           <button
                             onClick={async () => {
                               if (confirm(`Remove staff coordinator account for ${s.name}?`)) {
-                                const res = await adminDeleteStaffUser(s.id);
+                                const res = await call(adminDeleteStaffUser(s.id));
                                 if (res.success) {
                                 setStaffUsers(staffUsers.filter(u => u.id !== s.id));
                                 showNotification(`Staff member ${s.name} removed.`);
-                              }
+                                } else {
+                                  alert("Error: " + (res.error || OFFLINE));
+                                }
                               }
                             }}
                             className="p-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs cursor-pointer"

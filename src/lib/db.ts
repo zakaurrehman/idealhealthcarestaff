@@ -12,6 +12,7 @@ import {
 } from "@/types";
 import { INITIAL_JOBS } from "./constants";
 import { DEFAULT_STAFF_PERMISSIONS, normalizePermissions } from "./permissions";
+import { searchPattern } from "./search";
 import { supabase, getSupabaseAdmin, isSupabaseConfigured, isSupabaseAdminConfigured } from "./supabase";
 
 // In-memory fallback stores for when Supabase is not yet configured or during development
@@ -98,14 +99,105 @@ let fallbackFacilityInquiries: FacilityInquiry[] = [
 
 let fallbackJobAlerts: JobAlert[] = [];
 
+/** The database is missing, unreachable or refused the request. The message is safe to show. */
+export class DatabaseError extends Error {}
+
+function databaseFailed(what: string, error?: unknown): never {
+  if (error) console.error(`[db] ${what}:`, error);
+  throw new DatabaseError(`${what} because the database didn't respond. Please try again.`);
+}
+
 /**
- * The in-memory stores are for local development only. With a database configured, or in
- * production, keeping a visitor's submission in memory would lose it while reporting success.
+ * The in-memory stores hold sample data for local development only. With a database
+ * configured, or in production, they would show visitors jobs and people that don't
+ * exist, or lose what was submitted while reporting success.
  */
 function assertMemoryAllowed(what: string) {
-  if (process.env.NODE_ENV === "production" || isSupabaseConfigured()) {
-    throw new Error(`${what} could not be saved to the database.`);
-  }
+  if (process.env.NODE_ENV === "production" || isSupabaseConfigured()) databaseFailed(what);
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function toJob(d: any): Job {
+  return {
+    id: d.id,
+    slug: d.slug,
+    title: d.title,
+    department: d.department,
+    specialty: d.specialty,
+    locationCity: d.location_city,
+    locationState: d.location_state,
+    employmentType: d.employment_type,
+    shift: d.shift,
+    durationWeeks: d.duration_weeks,
+    payRange: d.pay_range,
+    description: d.description,
+    responsibilities: d.responsibilities || [],
+    qualifications: d.qualifications || [],
+    benefits: d.benefits || [],
+    status: d.status,
+    isUrgent: d.is_urgent,
+    createdAt: d.created_at,
+    updatedAt: d.updated_at,
+  };
+}
+
+function toApplication(d: any): Application {
+  return {
+    id: d.id,
+    jobId: d.job_id,
+    jobTitle: d.job_title,
+    fullName: d.full_name,
+    email: d.email,
+    phone: d.phone,
+    specialty: d.specialty,
+    yearsOfExperience: d.years_of_experience,
+    primaryLicenseState: d.primary_license_state,
+    resumeUrl: d.resume_url,
+    resumeFilename: d.resume_filename,
+    coverNote: d.cover_note,
+    consentGiven: d.consent_given,
+    status: d.status,
+    adminNotes: d.admin_notes,
+    candidateId: d.candidate_id ?? undefined,
+    createdAt: d.created_at,
+    updatedAt: d.updated_at,
+  };
+}
+
+function toInquiry(d: any): FacilityInquiry {
+  return {
+    id: d.id,
+    facilityName: d.facility_name,
+    contactName: d.contact_name,
+    contactTitle: d.contact_title,
+    email: d.email,
+    phone: d.phone,
+    city: d.city,
+    state: d.state,
+    facilityType: d.facility_type,
+    staffingNeeds: d.staffing_needs,
+    urgency: d.urgency,
+    details: d.details,
+    status: d.status,
+    adminNotes: d.admin_notes,
+    createdAt: d.created_at,
+    updatedAt: d.updated_at,
+  };
+}
+
+function toStaff(d: any): StaffUser {
+  return {
+    id: d.id,
+    name: d.name,
+    email: d.email,
+    password: d.password,
+    role: d.role as AdminRole,
+    isActive: d.is_active ?? true,
+    permissions: normalizePermissions(d.permissions),
+    createdAt: d.created_at,
+    updatedAt: d.updated_at,
+  };
 }
 
 // ====================================================================
@@ -113,65 +205,41 @@ function assertMemoryAllowed(what: string) {
 // ====================================================================
 
 export async function getJobs(filters?: Partial<JobFiltersState>): Promise<{ jobs: Job[]; total: number }> {
-  // If Supabase is configured, fetch from database
   if (isSupabaseConfigured() && supabase) {
-    try {
-      let query = supabase.from("jobs").select("*", { count: "exact" }).eq("status", "published");
+    let query = supabase.from("jobs").select("*", { count: "exact" }).eq("status", "published");
 
-      if (filters?.department && filters.department !== "all") {
-        query = query.eq("department", filters.department);
-      }
-      if (filters?.specialty && filters.specialty !== "all") {
-        query = query.eq("specialty", filters.specialty);
-      }
-      if (filters?.state && filters.state !== "all") {
-        query = query.eq("location_state", filters.state);
-      }
-      if (filters?.employmentType && filters.employmentType !== "all") {
-        query = query.eq("employment_type", filters.employmentType);
-      }
-      if (filters?.search && filters.search.trim() !== "") {
-        const term = filters.search.trim().toLowerCase();
-        query = query.or(`title.ilike.%${term}%,description.ilike.%${term}%,specialty.ilike.%${term}%,location_city.ilike.%${term}%`);
-      }
-
-      if (filters?.sortBy === "pay") {
-        query = query.order("pay_range", { ascending: false });
-      } else {
-        query = query.order("created_at", { ascending: false });
-      }
-
-      const { data, count, error } = await query;
-      if (!error && data) {
-        const mapped: Job[] = data.map((d: any) => ({
-          id: d.id,
-          slug: d.slug,
-          title: d.title,
-          department: d.department,
-          specialty: d.specialty,
-          locationCity: d.location_city,
-          locationState: d.location_state,
-          employmentType: d.employment_type,
-          shift: d.shift,
-          durationWeeks: d.duration_weeks,
-          payRange: d.pay_range,
-          description: d.description,
-          responsibilities: d.responsibilities || [],
-          qualifications: d.qualifications || [],
-          benefits: d.benefits || [],
-          status: d.status,
-          isUrgent: d.is_urgent,
-          createdAt: d.created_at,
-          updatedAt: d.updated_at,
-        }));
-        return { jobs: mapped, total: count || mapped.length };
-      }
-    } catch (err) {
-      console.warn("Supabase query error, falling back to local dataset:", err);
+    if (filters?.department && filters.department !== "all") {
+      query = query.eq("department", filters.department);
     }
+    if (filters?.specialty && filters.specialty !== "all") {
+      query = query.eq("specialty", filters.specialty);
+    }
+    if (filters?.state && filters.state !== "all") {
+      query = query.eq("location_state", filters.state);
+    }
+    if (filters?.employmentType && filters.employmentType !== "all") {
+      query = query.eq("employment_type", filters.employmentType);
+    }
+    // Each word must appear somewhere, so "Dallas, TX" finds a job with that city and state.
+    for (const word of (filters?.search ?? "").split(/[\s,;]+/).slice(0, 8)) {
+      const term = searchPattern(word);
+      if (!term) continue;
+      const columns = ["title", "description", "specialty", "location_city", "location_state"];
+      query = query.or(columns.map((c) => `${c}.ilike.*${term}*`).join(","));
+    }
+
+    if (filters?.sortBy === "pay") {
+      query = query.order("pay_range", { ascending: false });
+    } else {
+      query = query.order("created_at", { ascending: false });
+    }
+
+    const { data, count, error } = await query;
+    if (error || !data) databaseFailed("Jobs could not be loaded", error);
+    return { jobs: data.map(toJob), total: count || data.length };
   }
 
-  // Fallback in-memory querying
+  assertMemoryAllowed("Jobs could not be loaded");
   let list = fallbackJobs.filter((j) => j.status === "published");
 
   const deptFilter = filters?.department;
@@ -191,15 +259,11 @@ export async function getJobs(filters?: Partial<JobFiltersState>): Promise<{ job
     list = list.filter((j) => j.employmentType.toLowerCase() === empFilter.toLowerCase());
   }
   if (filters?.search && filters.search.trim() !== "") {
-    const term = filters.search.trim().toLowerCase();
-    list = list.filter(
-      (j) =>
-        j.title.toLowerCase().includes(term) ||
-        j.specialty.toLowerCase().includes(term) ||
-        j.locationCity.toLowerCase().includes(term) ||
-        j.locationState.toLowerCase().includes(term) ||
-        j.description.toLowerCase().includes(term)
-    );
+    const words = filters.search.toLowerCase().split(/[\s,;]+/).filter(Boolean);
+    list = list.filter((j) => {
+      const text = [j.title, j.specialty, j.locationCity, j.locationState, j.description].join(" ").toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
   }
 
   if (filters?.sortBy === "pay") {
@@ -212,106 +276,49 @@ export async function getJobs(filters?: Partial<JobFiltersState>): Promise<{ job
 }
 
 export async function getAllJobsAdmin(): Promise<Job[]> {
-  if (isSupabaseAdminConfigured()) {
-    const adminClient = getSupabaseAdmin();
-    if (adminClient) {
-      const { data, error } = await adminClient.from("jobs").select("*").order("created_at", { ascending: false });
-      if (!error && data) {
-        return data.map((d: any) => ({
-          id: d.id,
-          slug: d.slug,
-          title: d.title,
-          department: d.department,
-          specialty: d.specialty,
-          locationCity: d.location_city,
-          locationState: d.location_state,
-          employmentType: d.employment_type,
-          shift: d.shift,
-          durationWeeks: d.duration_weeks,
-          payRange: d.pay_range,
-          description: d.description,
-          responsibilities: d.responsibilities || [],
-          qualifications: d.qualifications || [],
-          benefits: d.benefits || [],
-          status: d.status,
-          isUrgent: d.is_urgent,
-          createdAt: d.created_at,
-          updatedAt: d.updated_at,
-        }));
-      }
-    }
+  const adminClient = isSupabaseAdminConfigured() ? getSupabaseAdmin() : null;
+  if (adminClient) {
+    const { data, error } = await adminClient.from("jobs").select("*").order("created_at", { ascending: false });
+    if (error || !data) databaseFailed("Jobs could not be loaded", error);
+    return data.map(toJob);
   }
+  assertMemoryAllowed("Jobs could not be loaded");
   return [...fallbackJobs].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
+/** Any job, published or not. For the staff portal only. */
+export async function getJobByIdAdmin(id: string): Promise<Job | null> {
+  const adminClient = isSupabaseAdminConfigured() ? getSupabaseAdmin() : null;
+  if (adminClient) {
+    if (!UUID.test(id)) return null;
+    const { data, error } = await adminClient.from("jobs").select("*").eq("id", id).maybeSingle();
+    if (error) databaseFailed("The job could not be loaded", error);
+    return data ? toJob(data) : null;
+  }
+  assertMemoryAllowed("The job could not be loaded");
+  return fallbackJobs.find((j) => j.id === id) || null;
 }
 
 export async function getJobBySlug(slug: string): Promise<Job | null> {
   if (isSupabaseConfigured() && supabase) {
-    try {
-      const { data, error } = await supabase.from("jobs").select("*").eq("slug", slug).single();
-      if (!error && data) {
-        return {
-          id: data.id,
-          slug: data.slug,
-          title: data.title,
-          department: data.department,
-          specialty: data.specialty,
-          locationCity: data.location_city,
-          locationState: data.location_state,
-          employmentType: data.employment_type,
-          shift: data.shift,
-          durationWeeks: data.duration_weeks,
-          payRange: data.pay_range,
-          description: data.description,
-          responsibilities: data.responsibilities || [],
-          qualifications: data.qualifications || [],
-          benefits: data.benefits || [],
-          status: data.status,
-          isUrgent: data.is_urgent,
-          createdAt: data.created_at,
-          updatedAt: data.updated_at,
-        };
-      }
-    } catch (e) {
-      console.warn("Error fetching job by slug from Supabase:", e);
-    }
+    const { data, error } = await supabase.from("jobs").select("*").eq("slug", slug).maybeSingle();
+    if (error) databaseFailed("The job could not be loaded", error);
+    return data ? toJob(data) : null;
   }
-  const found = fallbackJobs.find((j) => j.slug === slug);
-  return found || null;
+  assertMemoryAllowed("The job could not be loaded");
+  return fallbackJobs.find((j) => j.slug === slug) || null;
 }
 
 export async function getJobById(id: string): Promise<Job | null> {
   if (isSupabaseConfigured() && supabase) {
-    try {
-      const { data, error } = await supabase.from("jobs").select("*").eq("id", id).single();
-      if (!error && data) {
-        return {
-          id: data.id,
-          slug: data.slug,
-          title: data.title,
-          department: data.department,
-          specialty: data.specialty,
-          locationCity: data.location_city,
-          locationState: data.location_state,
-          employmentType: data.employment_type,
-          shift: data.shift,
-          durationWeeks: data.duration_weeks,
-          payRange: data.pay_range,
-          description: data.description,
-          responsibilities: data.responsibilities || [],
-          qualifications: data.qualifications || [],
-          benefits: data.benefits || [],
-          status: data.status,
-          isUrgent: data.is_urgent,
-          createdAt: data.created_at,
-          updatedAt: data.updated_at,
-        };
-      }
-    } catch (e) {
-      console.warn("Error fetching job by id from Supabase:", e);
-    }
+    // "/apply/general" and mistyped links are simply not jobs; the database would reject them as errors.
+    if (!UUID.test(id)) return null;
+    const { data, error } = await supabase.from("jobs").select("*").eq("id", id).maybeSingle();
+    if (error) databaseFailed("The job could not be loaded", error);
+    return data ? toJob(data) : null;
   }
-  const found = fallbackJobs.find((j) => j.id === id);
-  return found || null;
+  if (process.env.NODE_ENV === "production") return null;
+  return fallbackJobs.find((j) => j.id === id) || null;
 }
 
 export async function createJob(jobData: Omit<Job, "id" | "createdAt" | "updatedAt">): Promise<Job> {
@@ -323,102 +330,58 @@ export async function createJob(jobData: Omit<Job, "id" | "createdAt" | "updated
     isPersisted: false,
   };
 
-  if (isSupabaseAdminConfigured()) {
-    const adminClient = getSupabaseAdmin();
-    if (adminClient) {
-      try {
-        const { data, error } = await adminClient.from("jobs").insert({
-          slug: newJob.slug,
-          title: newJob.title,
-          department: newJob.department,
-          specialty: newJob.specialty,
-          location_city: newJob.locationCity,
-          location_state: newJob.locationState,
-          employment_type: newJob.employmentType,
-          shift: newJob.shift,
-          duration_weeks: newJob.durationWeeks,
-          pay_range: newJob.payRange,
-          description: newJob.description,
-          responsibilities: newJob.responsibilities,
-          qualifications: newJob.qualifications,
-          benefits: newJob.benefits,
-          status: newJob.status,
-          is_urgent: newJob.isUrgent,
-        }).select().single();
-
-        if (!error && data) {
-          return {
-            ...newJob,
-            id: data.id,
-            createdAt: data.created_at,
-            updatedAt: data.updated_at,
-            isPersisted: true,
-          };
-        }
-        if (error) {
-          console.error("Supabase admin createJob error:", error);
-        }
-      } catch (err) {
-        console.error("Supabase admin createJob exception:", err);
-      }
-    }
+  const adminClient = isSupabaseAdminConfigured() ? getSupabaseAdmin() : null;
+  if (adminClient) {
+    const { data, error } = await adminClient
+      .from("jobs")
+      .insert({
+        slug: newJob.slug,
+        title: newJob.title,
+        department: newJob.department,
+        specialty: newJob.specialty,
+        location_city: newJob.locationCity,
+        location_state: newJob.locationState,
+        employment_type: newJob.employmentType,
+        shift: newJob.shift,
+        duration_weeks: newJob.durationWeeks,
+        pay_range: newJob.payRange,
+        description: newJob.description,
+        responsibilities: newJob.responsibilities,
+        qualifications: newJob.qualifications,
+        benefits: newJob.benefits,
+        status: newJob.status,
+        is_urgent: newJob.isUrgent,
+      })
+      .select()
+      .single();
+    if (error || !data) databaseFailed("The job was not saved", error);
+    return { ...newJob, id: data.id, createdAt: data.created_at, updatedAt: data.updated_at, isPersisted: true };
   }
 
+  assertMemoryAllowed("The job was not saved");
   fallbackJobs.unshift(newJob);
   return newJob;
 }
 
 export async function updateJobStatus(id: string, status: Job["status"]): Promise<Job | null> {
-  if (isSupabaseAdminConfigured()) {
-    const adminClient = getSupabaseAdmin();
-    if (adminClient) {
-      try {
-        const { data, error } = await adminClient
-          .from("jobs")
-          .update({ status, updated_at: new Date().toISOString() })
-          .eq("id", id)
-          .select()
-          .single();
-        if (!error && data) {
-          return {
-            id: data.id,
-            slug: data.slug,
-            title: data.title,
-            department: data.department,
-            specialty: data.specialty,
-            locationCity: data.location_city,
-            locationState: data.location_state,
-            employmentType: data.employment_type,
-            shift: data.shift,
-            durationWeeks: data.duration_weeks,
-            payRange: data.pay_range,
-            description: data.description,
-            responsibilities: data.responsibilities || [],
-            qualifications: data.qualifications || [],
-            benefits: data.benefits || [],
-            status: data.status,
-            isUrgent: data.is_urgent,
-            createdAt: data.created_at,
-            updatedAt: data.updated_at,
-            isPersisted: true,
-          };
-        }
-        if (error) {
-          console.error("Supabase admin updateJobStatus error:", error);
-        }
-      } catch (err) {
-        console.error("Supabase admin updateJobStatus exception:", err);
-      }
-    }
+  const adminClient = isSupabaseAdminConfigured() ? getSupabaseAdmin() : null;
+  if (adminClient) {
+    const { data, error } = await adminClient
+      .from("jobs")
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq("id", id)
+      .select()
+      .maybeSingle();
+    if (error) databaseFailed("The job status was not changed", error);
+    return data ? { ...toJob(data), isPersisted: true } : null;
   }
 
+  assertMemoryAllowed("The job status was not changed");
   const job = fallbackJobs.find((j) => j.id === id);
-  if (job) {
-    job.status = status;
-    job.updatedAt = new Date().toISOString();
-    return { ...job, isPersisted: false };
-  }
-  return null;
+  if (!job) return null;
+  job.status = status;
+  job.updatedAt = new Date().toISOString();
+  return { ...job, isPersisted: false };
 }
 
 // ====================================================================
@@ -500,45 +463,22 @@ export async function submitApplication(
     }
   }
 
-  assertMemoryAllowed("Application");
+  assertMemoryAllowed("The application could not be saved");
   fallbackApplications.unshift(newApp);
   return newApp;
 }
 
 export async function getApplications(statusFilter?: string): Promise<Application[]> {
-  if (isSupabaseAdminConfigured()) {
-    const adminClient = getSupabaseAdmin();
-    if (adminClient) {
-      let query = adminClient.from("applications").select("*").order("created_at", { ascending: false });
-      if (statusFilter && statusFilter !== "all") {
-        query = query.eq("status", statusFilter);
-      }
-      const { data, error } = await query;
-      if (!error && data) {
-        return data.map((d: any) => ({
-          id: d.id,
-          jobId: d.job_id,
-          jobTitle: d.job_title,
-          fullName: d.full_name,
-          email: d.email,
-          phone: d.phone,
-          specialty: d.specialty,
-          yearsOfExperience: d.years_of_experience,
-          primaryLicenseState: d.primary_license_state,
-          resumeUrl: d.resume_url,
-          resumeFilename: d.resume_filename,
-          coverNote: d.cover_note,
-          consentGiven: d.consent_given,
-          status: d.status,
-          adminNotes: d.admin_notes,
-          candidateId: d.candidate_id ?? undefined,
-          createdAt: d.created_at,
-          updatedAt: d.updated_at,
-        }));
-      }
-    }
+  const adminClient = isSupabaseAdminConfigured() ? getSupabaseAdmin() : null;
+  if (adminClient) {
+    let query = adminClient.from("applications").select("*").order("created_at", { ascending: false });
+    if (statusFilter && statusFilter !== "all") query = query.eq("status", statusFilter);
+    const { data, error } = await query;
+    if (error || !data) databaseFailed("Applications could not be loaded", error);
+    return data.map(toApplication);
   }
 
+  assertMemoryAllowed("Applications could not be loaded");
   let list = [...fallbackApplications];
   if (statusFilter && statusFilter !== "all") {
     list = list.filter((a) => a.status === statusFilter);
@@ -551,49 +491,22 @@ export async function updateApplicationStatus(
   status: ApplicationStatus,
   adminNotes?: string
 ): Promise<Application | null> {
-  if (isSupabaseAdminConfigured()) {
-    const adminClient = getSupabaseAdmin();
-    if (adminClient) {
-      const updates: any = { status, updated_at: new Date().toISOString() };
-      if (adminNotes !== undefined) updates.admin_notes = adminNotes;
-      const { data, error } = await adminClient
-        .from("applications")
-        .update(updates)
-        .eq("id", id)
-        .select()
-        .single();
-      if (!error && data) {
-        return {
-          id: data.id,
-          jobId: data.job_id,
-          jobTitle: data.job_title,
-          fullName: data.full_name,
-          email: data.email,
-          phone: data.phone,
-          specialty: data.specialty,
-          yearsOfExperience: data.years_of_experience,
-          primaryLicenseState: data.primary_license_state,
-          resumeUrl: data.resume_url,
-          resumeFilename: data.resume_filename,
-          coverNote: data.cover_note,
-          consentGiven: data.consent_given,
-          status: data.status,
-          adminNotes: data.admin_notes,
-          createdAt: data.created_at,
-          updatedAt: data.updated_at,
-        };
-      }
-    }
+  const adminClient = isSupabaseAdminConfigured() ? getSupabaseAdmin() : null;
+  if (adminClient) {
+    const updates: any = { status, updated_at: new Date().toISOString() };
+    if (adminNotes !== undefined) updates.admin_notes = adminNotes;
+    const { data, error } = await adminClient.from("applications").update(updates).eq("id", id).select().maybeSingle();
+    if (error) databaseFailed("The application status was not changed", error);
+    return data ? toApplication(data) : null;
   }
 
+  assertMemoryAllowed("The application status was not changed");
   const app = fallbackApplications.find((a) => a.id === id);
-  if (app) {
-    app.status = status;
-    if (adminNotes !== undefined) app.adminNotes = adminNotes;
-    app.updatedAt = new Date().toISOString();
-    return app;
-  }
-  return null;
+  if (!app) return null;
+  app.status = status;
+  if (adminNotes !== undefined) app.adminNotes = adminNotes;
+  app.updatedAt = new Date().toISOString();
+  return app;
 }
 
 // ====================================================================
@@ -673,43 +586,22 @@ export async function submitFacilityInquiry(
     }
   }
 
-  assertMemoryAllowed("Facility inquiry");
+  assertMemoryAllowed("The facility inquiry could not be saved");
   fallbackFacilityInquiries.unshift(newInq);
   return newInq;
 }
 
 export async function getFacilityInquiries(statusFilter?: string): Promise<FacilityInquiry[]> {
-  if (isSupabaseAdminConfigured()) {
-    const adminClient = getSupabaseAdmin();
-    if (adminClient) {
-      let query = adminClient.from("facility_inquiries").select("*").order("created_at", { ascending: false });
-      if (statusFilter && statusFilter !== "all") {
-        query = query.eq("status", statusFilter);
-      }
-      const { data, error } = await query;
-      if (!error && data) {
-        return data.map((d: any) => ({
-          id: d.id,
-          facilityName: d.facility_name,
-          contactName: d.contact_name,
-          contactTitle: d.contact_title,
-          email: d.email,
-          phone: d.phone,
-          city: d.city,
-          state: d.state,
-          facilityType: d.facility_type,
-          staffingNeeds: d.staffing_needs,
-          urgency: d.urgency,
-          details: d.details,
-          status: d.status,
-          adminNotes: d.admin_notes,
-          createdAt: d.created_at,
-          updatedAt: d.updated_at,
-        }));
-      }
-    }
+  const adminClient = isSupabaseAdminConfigured() ? getSupabaseAdmin() : null;
+  if (adminClient) {
+    let query = adminClient.from("facility_inquiries").select("*").order("created_at", { ascending: false });
+    if (statusFilter && statusFilter !== "all") query = query.eq("status", statusFilter);
+    const { data, error } = await query;
+    if (error || !data) databaseFailed("Facility orders could not be loaded", error);
+    return data.map(toInquiry);
   }
 
+  assertMemoryAllowed("Facility orders could not be loaded");
   let list = [...fallbackFacilityInquiries];
   if (statusFilter && statusFilter !== "all") {
     list = list.filter((i) => i.status === statusFilter);
@@ -722,48 +614,22 @@ export async function updateFacilityInquiryStatus(
   status: FacilityInquiryStatus,
   adminNotes?: string
 ): Promise<FacilityInquiry | null> {
-  if (isSupabaseAdminConfigured()) {
-    const adminClient = getSupabaseAdmin();
-    if (adminClient) {
-      const updates: any = { status, updated_at: new Date().toISOString() };
-      if (adminNotes !== undefined) updates.admin_notes = adminNotes;
-      const { data, error } = await adminClient
-        .from("facility_inquiries")
-        .update(updates)
-        .eq("id", id)
-        .select()
-        .single();
-      if (!error && data) {
-        return {
-          id: data.id,
-          facilityName: data.facility_name,
-          contactName: data.contact_name,
-          contactTitle: data.contact_title,
-          email: data.email,
-          phone: data.phone,
-          city: data.city,
-          state: data.state,
-          facilityType: data.facility_type,
-          staffingNeeds: data.staffing_needs,
-          urgency: data.urgency,
-          details: data.details,
-          status: data.status,
-          adminNotes: data.admin_notes,
-          createdAt: data.created_at,
-          updatedAt: data.updated_at,
-        };
-      }
-    }
+  const adminClient = isSupabaseAdminConfigured() ? getSupabaseAdmin() : null;
+  if (adminClient) {
+    const updates: any = { status, updated_at: new Date().toISOString() };
+    if (adminNotes !== undefined) updates.admin_notes = adminNotes;
+    const { data, error } = await adminClient.from("facility_inquiries").update(updates).eq("id", id).select().maybeSingle();
+    if (error) databaseFailed("The facility order status was not changed", error);
+    return data ? toInquiry(data) : null;
   }
 
+  assertMemoryAllowed("The facility order status was not changed");
   const inq = fallbackFacilityInquiries.find((i) => i.id === id);
-  if (inq) {
-    inq.status = status;
-    if (adminNotes !== undefined) inq.adminNotes = adminNotes;
-    inq.updatedAt = new Date().toISOString();
-    return inq;
-  }
-  return null;
+  if (!inq) return null;
+  inq.status = status;
+  if (adminNotes !== undefined) inq.adminNotes = adminNotes;
+  inq.updatedAt = new Date().toISOString();
+  return inq;
 }
 
 // ====================================================================
@@ -829,7 +695,7 @@ export async function subscribeJobAlert(
 
   newAlert.isPersisted = isPersisted;
   if (!isPersisted) {
-    assertMemoryAllowed("Job alert");
+    assertMemoryAllowed("The job alert could not be saved");
     fallbackJobAlerts.push(newAlert);
   }
   return {
@@ -915,34 +781,14 @@ export { DEFAULT_STAFF_PERMISSIONS };
 let fallbackStaffUsers: StaffUser[] = [];
 
 export async function getStaffUsers(): Promise<StaffUser[]> {
-  if (isSupabaseAdminConfigured()) {
-    const adminClient = getSupabaseAdmin();
-    if (adminClient) {
-      try {
-        const { data, error } = await adminClient
-          .from("staff_users")
-          .select("*")
-          .order("created_at", { ascending: false });
-
-        if (!error && data && data.length > 0) {
-          return data.map((d: any) => ({
-            id: d.id,
-            name: d.name,
-            email: d.email,
-            password: d.password,
-            role: d.role as AdminRole,
-            isActive: d.is_active ?? true,
-            permissions: normalizePermissions(d.permissions),
-            createdAt: d.created_at,
-            updatedAt: d.updated_at,
-          }));
-        }
-      } catch (e) {
-        // Fall back to in-memory store
-      }
-    }
+  const adminClient = isSupabaseAdminConfigured() ? getSupabaseAdmin() : null;
+  if (adminClient) {
+    const { data, error } = await adminClient.from("staff_users").select("*").order("created_at", { ascending: false });
+    if (error || !data) databaseFailed("Staff accounts could not be loaded", error);
+    return data.map(toStaff);
   }
 
+  assertMemoryAllowed("Staff accounts could not be loaded");
   return [...fallbackStaffUsers].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
@@ -974,33 +820,25 @@ export async function createStaffUser(
     updatedAt: new Date().toISOString(),
   };
 
-  if (isSupabaseAdminConfigured()) {
-    const adminClient = getSupabaseAdmin();
-    if (adminClient) {
-      try {
-        const { data: dbData, error } = await adminClient
-          .from("staff_users")
-          .insert({
-            name: newUser.name,
-            email: newUser.email,
-            password: newUser.password,
-            role: newUser.role,
-            is_active: newUser.isActive,
-            permissions: newUser.permissions,
-          })
-          .select()
-          .single();
-
-        if (!error && dbData) {
-          newUser.id = dbData.id;
-        }
-      } catch (e) {
-        // Ignore and save in-memory
-      }
-    }
+  const adminClient = isSupabaseAdminConfigured() ? getSupabaseAdmin() : null;
+  if (adminClient) {
+    const { data: row, error } = await adminClient
+      .from("staff_users")
+      .insert({
+        name: newUser.name,
+        email: newUser.email,
+        password: newUser.password,
+        role: newUser.role,
+        is_active: newUser.isActive,
+        permissions: newUser.permissions,
+      })
+      .select()
+      .single();
+    if (error || !row) databaseFailed("The staff account was not created", error);
+    return toStaff(row);
   }
 
-  // Also maintain in fallback cache
+  assertMemoryAllowed("The staff account was not created");
   fallbackStaffUsers = [newUser, ...fallbackStaffUsers];
   return newUser;
 }
@@ -1009,72 +847,37 @@ export async function updateStaffUser(
   id: string,
   updates: Partial<StaffUser>
 ): Promise<StaffUser | null> {
-  const idx = fallbackStaffUsers.findIndex(s => s.id === id);
+  const adminClient = isSupabaseAdminConfigured() ? getSupabaseAdmin() : null;
+  if (adminClient) {
+    const payload: Record<string, any> = { updated_at: new Date().toISOString() };
+    if (updates.name !== undefined) payload.name = updates.name;
+    if (updates.email !== undefined) payload.email = updates.email.toLowerCase();
+    if (updates.password !== undefined) payload.password = updates.password;
+    if (updates.role !== undefined) payload.role = updates.role;
+    if (updates.isActive !== undefined) payload.is_active = updates.isActive;
+    if (updates.permissions !== undefined) payload.permissions = updates.permissions;
 
-  if (isSupabaseAdminConfigured()) {
-    const adminClient = getSupabaseAdmin();
-    if (adminClient) {
-      try {
-        const updatePayload: Record<string, any> = {
-          updated_at: new Date().toISOString(),
-        };
-        if (updates.name !== undefined) updatePayload.name = updates.name;
-        if (updates.email !== undefined) updatePayload.email = updates.email.toLowerCase();
-        if (updates.password !== undefined) updatePayload.password = updates.password;
-        if (updates.role !== undefined) updatePayload.role = updates.role;
-        if (updates.isActive !== undefined) updatePayload.is_active = updates.isActive;
-        if (updates.permissions !== undefined) updatePayload.permissions = updates.permissions;
-
-        const { data: dbData, error } = await adminClient
-          .from("staff_users")
-          .update(updatePayload)
-          .eq("id", id)
-          .select()
-          .single();
-
-        if (!error && dbData) {
-          const updated: StaffUser = {
-            id: dbData.id,
-            name: dbData.name,
-            email: dbData.email,
-            password: dbData.password,
-            role: dbData.role,
-            isActive: dbData.is_active,
-            permissions: normalizePermissions(dbData.permissions),
-            createdAt: dbData.created_at,
-            updatedAt: dbData.updated_at,
-          };
-          if (idx !== -1) fallbackStaffUsers[idx] = updated;
-          return updated;
-        }
-      } catch (e) {
-        // Fall back to in-memory
-      }
-    }
+    const { data, error } = await adminClient.from("staff_users").update(payload).eq("id", id).select().maybeSingle();
+    if (error) databaseFailed("The staff account was not changed", error);
+    return data ? toStaff(data) : null;
   }
 
+  assertMemoryAllowed("The staff account was not changed");
+  const idx = fallbackStaffUsers.findIndex((s) => s.id === id);
   if (idx === -1) return null;
-  const updated: StaffUser = {
-    ...fallbackStaffUsers[idx],
-    ...updates,
-    updatedAt: new Date().toISOString(),
-  };
-  fallbackStaffUsers[idx] = updated;
-  return updated;
+  fallbackStaffUsers[idx] = { ...fallbackStaffUsers[idx], ...updates, updatedAt: new Date().toISOString() };
+  return fallbackStaffUsers[idx];
 }
 
 export async function deleteStaffUser(id: string): Promise<boolean> {
-  if (isSupabaseAdminConfigured()) {
-    const adminClient = getSupabaseAdmin();
-    if (adminClient) {
-      try {
-        await adminClient.from("staff_users").delete().eq("id", id);
-      } catch (e) {
-        // Fall back
-      }
-    }
+  const adminClient = isSupabaseAdminConfigured() ? getSupabaseAdmin() : null;
+  if (adminClient) {
+    const { error } = await adminClient.from("staff_users").delete().eq("id", id);
+    if (error) databaseFailed("The staff account was not removed", error);
+    return true;
   }
 
-  fallbackStaffUsers = fallbackStaffUsers.filter(s => s.id !== id);
+  assertMemoryAllowed("The staff account was not removed");
+  fallbackStaffUsers = fallbackStaffUsers.filter((s) => s.id !== id);
   return true;
 }

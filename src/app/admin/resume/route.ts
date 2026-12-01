@@ -9,7 +9,8 @@ const message = (text: string, status: number) => new NextResponse(text, { statu
 
 /** Opens a private CV for signed-in staff through a link that expires after five minutes. */
 export async function GET(request: NextRequest) {
-  const session = await getAdminSession();
+  const session = await getAdminSession().catch(() => undefined);
+  if (session === undefined) return message("The portal can't reach its database right now. Please try again.", 503);
   if (!session) return message("Please sign in to the staff portal to open this CV.", 401);
 
   const path = request.nextUrl.searchParams.get("path") ?? "";
