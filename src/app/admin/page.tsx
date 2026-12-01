@@ -22,10 +22,17 @@ export default async function AdminPage() {
     return <AdminLoginForm />;
   }
 
+  const all = session.role === "super_admin";
+  const may = {
+    jobs: all || session.permissions.jobs.view,
+    applications: all || session.permissions.applications.view,
+    facilities: all || session.permissions.facilities.view,
+  };
+
   const [jobs, applications, inquiries, dataLayerStatus, staffUsers] = await Promise.all([
-    getAllJobsAdmin(),
-    getApplications(),
-    getFacilityInquiries(),
+    may.jobs ? getAllJobsAdmin() : [],
+    may.applications ? getApplications() : [],
+    may.facilities ? getFacilityInquiries() : [],
     getDataLayerStatus(),
     session.role === "super_admin" ? getStaffUsers().then((s) => s.map(toPublicStaff)) : Promise.resolve([]),
   ]);

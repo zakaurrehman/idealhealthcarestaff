@@ -60,6 +60,7 @@ export interface Application {
   consentGiven: boolean;
   status: ApplicationStatus;
   adminNotes?: string;
+  candidateId?: string;
   isPersisted?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -138,6 +139,16 @@ export interface StaffPermissions {
     edit: boolean;
     delete: boolean;
   };
+  candidates: {
+    view: boolean;
+    edit: boolean;
+    delete: boolean;
+  };
+  referrals: {
+    view: boolean;
+    edit: boolean;
+  };
+  analytics: boolean;
 }
 
 export interface StaffUser {
@@ -158,4 +169,142 @@ export interface AdminSession {
   name?: string;
   staffId?: string;
   permissions: StaffPermissions;
+}
+
+// ====================================================================
+// TALENT POOL, REFERRALS & RECRUITER ATS
+// ====================================================================
+
+export type CandidateStatus =
+  | 'new'
+  | 'contacted'
+  | 'screened'
+  | 'qualified'
+  | 'submitted'
+  | 'interviewed'
+  | 'placed'
+  | 'archived';
+
+export type CandidateSource = 'registration' | 'application' | 'referral' | 'recruiter';
+
+export interface Candidate {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  specialty: string;
+  subspecialty?: string;
+  yearsExperience: number;
+  currentState?: string;
+  currentCity?: string;
+  preferredStates: string[];
+  preferredCities?: string;
+  licenseType?: string;
+  licenseState?: string;
+  licenseNumber?: string;
+  /** YYYY-MM-DD */
+  licenseExpiration?: string;
+  compactLicense: boolean;
+  certifications: string[];
+  skills?: string;
+  preferredShift?: string;
+  employmentPreferences: string[];
+  availability?: string;
+  /** YYYY-MM-DD */
+  availableFrom?: string;
+  willingToRelocate: boolean;
+  resumePath?: string;
+  resumeFilename?: string;
+  source: CandidateSource;
+  status: CandidateStatus;
+  assignedTo?: string;
+  assignedName?: string;
+  nextFollowUpAt?: string;
+  lastContactedAt?: string;
+  profileComplete: boolean;
+  consentGiven: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CandidateActivityType =
+  | 'note'
+  | 'call'
+  | 'email'
+  | 'sms'
+  | 'meeting'
+  | 'status_change'
+  | 'assignment'
+  | 'follow_up'
+  | 'profile_update'
+  | 'application'
+  | 'referral';
+
+export interface CandidateActivity {
+  id: string;
+  candidateId: string;
+  type: CandidateActivityType;
+  body?: string;
+  meta: Record<string, string | number | boolean | null>;
+  authorId?: string;
+  authorName?: string;
+  createdAt: string;
+}
+
+export type ReferralStatus = 'new' | 'contacted' | 'in_progress' | 'placed' | 'closed';
+export type ReferralRewardStatus = 'not_eligible' | 'eligible' | 'paid';
+
+export interface Referral {
+  id: string;
+  referrerName: string;
+  referrerEmail: string;
+  referrerPhone?: string;
+  referrerRelationship?: string;
+  referredName: string;
+  referredEmail: string;
+  referredPhone: string;
+  referredSpecialty?: string;
+  referredState?: string;
+  notes?: string;
+  resumePath?: string;
+  resumeFilename?: string;
+  candidateId?: string;
+  status: ReferralStatus;
+  rewardStatus: ReferralRewardStatus;
+  rewardPaidAt?: string;
+  adminNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CandidateFilters {
+  q?: string;
+  specialty?: string;
+  subspecialty?: string;
+  /** Matches current state or any preferred state. */
+  state?: string;
+  city?: string;
+  minYears?: number;
+  licenseState?: string;
+  activeLicense?: boolean;
+  certifications?: string[];
+  /** Available to start within this many days. */
+  availableWithinDays?: number;
+  employment?: string;
+  shift?: string;
+  relocate?: boolean;
+  /** "active" = every status except archived. */
+  status?: CandidateStatus | 'active' | 'all';
+  /** Staff id, "super_admin", "unassigned", or "me". */
+  assignedTo?: string;
+  followUpDue?: boolean;
+  source?: CandidateSource;
+  sort?: 'newest' | 'experience' | 'follow_up' | 'name';
+  page?: number;
+}
+
+export interface CandidateMatch {
+  candidate: Candidate;
+  score: number;
+  reasons: string[];
 }

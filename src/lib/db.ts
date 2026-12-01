@@ -11,6 +11,7 @@ import {
   AdminRole
 } from "@/types";
 import { INITIAL_JOBS } from "./constants";
+import { DEFAULT_STAFF_PERMISSIONS, normalizePermissions } from "./permissions";
 import { supabase, getSupabaseAdmin, isSupabaseConfigured, isSupabaseAdminConfigured } from "./supabase";
 
 // In-memory fallback stores for when Supabase is not yet configured or during development
@@ -520,6 +521,7 @@ export async function getApplications(statusFilter?: string): Promise<Applicatio
           consentGiven: d.consent_given,
           status: d.status,
           adminNotes: d.admin_notes,
+          candidateId: d.candidate_id ?? undefined,
           createdAt: d.created_at,
           updatedAt: d.updated_at,
         }));
@@ -894,12 +896,7 @@ export async function getDataLayerStatus(): Promise<DataLayerStatus> {
 // STAFF USERS & PERMISSIONS STORE
 // ====================================================================
 
-export const DEFAULT_STAFF_PERMISSIONS: StaffPermissions = {
-  dashboard: true,
-  jobs: { view: true, create: false, edit: false, delete: false },
-  applications: { view: true, edit: true, delete: false },
-  facilities: { view: true, edit: false, delete: false },
-};
+export { DEFAULT_STAFF_PERMISSIONS };
 
 let fallbackStaffUsers: StaffUser[] = [];
 
@@ -921,7 +918,7 @@ export async function getStaffUsers(): Promise<StaffUser[]> {
             password: d.password,
             role: d.role as AdminRole,
             isActive: d.is_active ?? true,
-            permissions: d.permissions as StaffPermissions,
+            permissions: normalizePermissions(d.permissions),
             createdAt: d.created_at,
             updatedAt: d.updated_at,
           }));
@@ -1029,7 +1026,7 @@ export async function updateStaffUser(
             password: dbData.password,
             role: dbData.role,
             isActive: dbData.is_active,
-            permissions: dbData.permissions,
+            permissions: normalizePermissions(dbData.permissions),
             createdAt: dbData.created_at,
             updatedAt: dbData.updated_at,
           };

@@ -11,7 +11,8 @@ import {
   StaffPermissions,
   AdminSession
 } from "@/types";
-import { DataLayerStatus } from "@/lib/db";
+import type { DataLayerStatus } from "@/lib/db";
+import { DEFAULT_STAFF_PERMISSIONS, normalizePermissions } from "@/lib/permissions";
 import {
   adminCreateJob,
   adminSetJobStatus,
@@ -51,8 +52,11 @@ import {
   UserX,
   ShieldAlert
 } from "lucide-react";
-import { CalendarDays, DollarSign, Mail, MapPin, UserPlus, UserRound, Zap } from "lucide-react";
+import { BarChart3, CalendarDays, Contact, DollarSign, Mail, MapPin, Target, UserPlus, UserRound, Zap } from "lucide-react";
 import Link from "next/link";
+import CandidatesPanel from "./talent/CandidatesPanel";
+import ReferralsPanel from "./talent/ReferralsPanel";
+import AnalyticsPanel from "./talent/AnalyticsPanel";
 import {
   AdminModal,
   BulletListField,
@@ -112,6 +116,12 @@ export default function AdminDashboardClient({
   const canViewFacilities = isSuperAdmin || Boolean(session.permissions?.facilities?.view);
   const canEditFacilities = isSuperAdmin || Boolean(session.permissions?.facilities?.edit);
   const canDeleteFacilities = isSuperAdmin || Boolean(session.permissions?.facilities?.delete);
+  const canViewCandidates = isSuperAdmin || session.permissions.candidates.view;
+  const canEditCandidates = isSuperAdmin || session.permissions.candidates.edit;
+  const canDeleteCandidates = isSuperAdmin || session.permissions.candidates.delete;
+  const canViewReferrals = isSuperAdmin || session.permissions.referrals.view;
+  const canEditReferrals = isSuperAdmin || session.permissions.referrals.edit;
+  const canViewAnalytics = isSuperAdmin || session.permissions.analytics;
   const canImportCsv = isSuperAdmin;
   const canManageStaff = isSuperAdmin;
 
@@ -123,9 +133,25 @@ export default function AdminDashboardClient({
     ? "applications"
     : canViewFacilities
     ? "facilities"
+    : canViewCandidates
+    ? "candidates"
+    : canViewReferrals
+    ? "referrals"
+    : canViewAnalytics
+    ? "analytics"
     : "overview";
 
-  const [activeTab, setActiveTab] = useState<"overview" | "jobs" | "applications" | "facilities" | "import" | "staff">(defaultTab);
+  const [activeTab, setActiveTab] = useState<
+    "overview" | "candidates" | "referrals" | "analytics" | "jobs" | "applications" | "facilities" | "import" | "staff"
+  >(defaultTab);
+  const [matchJob, setMatchJob] = useState<Job | null>(null);
+  const [openCandidateId, setOpenCandidateId] = useState<string | null>(null);
+
+  const openCandidate = (id: string) => {
+    setMatchJob(null);
+    setOpenCandidateId(id);
+    setActiveTab("candidates");
+  };
   const [jobs, setJobs] = useState<Job[]>(initialJobs);
   const [applications, setApplications] = useState<Application[]>(initialApplications);
   const [inquiries, setInquiries] = useState<FacilityInquiry[]>(initialInquiries);
@@ -147,12 +173,7 @@ export default function AdminDashboardClient({
   const [newStaffName, setNewStaffName] = useState("");
   const [newStaffEmail, setNewStaffEmail] = useState("");
   const [newStaffPassword, setNewStaffPassword] = useState("");
-  const [newStaffPermissions, setNewStaffPermissions] = useState<StaffPermissions>({
-    dashboard: true,
-    jobs: { view: true, create: false, edit: false, delete: false },
-    applications: { view: true, edit: true, delete: false },
-    facilities: { view: true, edit: false, delete: false },
-  });
+  const [newStaffPermissions, setNewStaffPermissions] = useState<StaffPermissions>({ ...DEFAULT_STAFF_PERMISSIONS });
 
   // Edit Permissions Form State
   const [editingPermissions, setEditingPermissions] = useState<StaffPermissions | null>(null);
@@ -408,12 +429,7 @@ export default function AdminDashboardClient({
       setNewStaffName("");
       setNewStaffEmail("");
       setNewStaffPassword("");
-      setNewStaffPermissions({
-        dashboard: true,
-        jobs: { view: true, create: false, edit: false, delete: false },
-        applications: { view: true, edit: true, delete: false },
-        facilities: { view: true, edit: false, delete: false },
-      });
+      setNewStaffPermissions({ ...DEFAULT_STAFF_PERMISSIONS });
       showNotification(`Staff member ${res.staff.name} created successfully.`);
     }
   };
@@ -456,6 +472,9 @@ export default function AdminDashboardClient({
   const displayName = session.name && session.name !== "Super Administrator" ? session.name : null;
   const NAV_TABS = [
     { id: "overview" as const, label: "Overview", icon: LayoutDashboard, show: canViewDashboard },
+    { id: "candidates" as const, label: "Talent pool", icon: Contact, show: canViewCandidates },
+    { id: "referrals" as const, label: "Referrals", icon: UserPlus, show: canViewReferrals },
+    { id: "analytics" as const, label: "Analytics", icon: BarChart3, show: canViewAnalytics },
     { id: "staff" as const, label: "Staff", count: staffUsers.length, icon: Shield, show: canManageStaff },
     { id: "jobs" as const, label: "Jobs", count: jobs.length, icon: Briefcase, show: canViewJobs },
     { id: "applications" as const, label: "Applications", count: applications.length, icon: Users, show: canViewApplications },
@@ -692,6 +711,25 @@ export default function AdminDashboardClient({
           </div>
         )}
 
+        {activeTab === "candidates" && canViewCandidates && (
+          <CandidatesPanel
+            canEdit={canEditCandidates}
+            canDelete={canDeleteCandidates}
+            jobs={jobs}
+            matchJob={matchJob}
+            onClearMatch={() => setMatchJob(null)}
+            openId={openCandidateId}
+            onOpen={setOpenCandidateId}
+            notify={showNotification}
+          />
+        )}
+        {activeTab === "referrals" && canViewReferrals && (
+          <ReferralsPanel canEdit={canEditReferrals} onOpenCandidate={canViewCandidates ? openCandidate : undefined} notify={showNotification} />
+        )}
+        {activeTab === "analytics" && canViewAnalytics && (
+          <AnalyticsPanel onOpenCandidate={canViewCandidates ? openCandidate : undefined} />
+        )}
+
         {/* ==================================================================== */}
         {/* TAB: STAFF MANAGEMENT (SUPER ADMIN ONLY) */}
         {/* ==================================================================== */}
@@ -803,7 +841,7 @@ export default function AdminDashboardClient({
                             onClick={() => {
                               setStaffFormError(null);
                               setEditPermissionsStaff(s);
-                              setEditingPermissions({ ...s.permissions });
+                              setEditingPermissions(normalizePermissions(s.permissions));
                             }}
                             className="px-2.5 py-1.5 rounded-lg border border-line bg-surface hover:bg-surface-2 text-ink-2 text-xs font-semibold cursor-pointer shadow-sm"
                             title="Edit Permissions"
@@ -957,6 +995,19 @@ export default function AdminDashboardClient({
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-right">
+                        {canViewCandidates && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMatchJob(j);
+                              setActiveTab("candidates");
+                            }}
+                            className="mb-2 mr-2 inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-ink hover:bg-brand/20"
+                          >
+                            <Target className="h-3.5 w-3.5" aria-hidden />
+                            Find matches
+                          </button>
+                        )}
                         {canEditJobs ? (
                           <select
                             value={j.status}
@@ -1052,17 +1103,29 @@ export default function AdminDashboardClient({
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-ink">{a.fullName}</div>
                         <div className="text-[11px] text-ink-3">{a.email} • {a.phone}</div>
-                        {a.resumeUrl && (
-                          <a
-                            href={a.resumeUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] text-brand-ink hover:underline mt-1"
-                          >
-                            <FileText className="w-3 h-3" />
-                            <span>View Resume Document</span>
-                          </a>
-                        )}
+                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                          {a.resumeUrl && (
+                            <a
+                              href={`/admin/resume?path=${encodeURIComponent(a.resumeUrl)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] text-brand-ink hover:underline"
+                            >
+                              <FileText className="w-3 h-3" />
+                              <span>View Resume Document</span>
+                            </a>
+                          )}
+                          {a.candidateId && canViewCandidates && (
+                            <button
+                              type="button"
+                              onClick={() => openCandidate(a.candidateId!)}
+                              className="inline-flex items-center gap-1 text-[11px] text-brand-ink hover:underline"
+                            >
+                              <Contact className="w-3 h-3" />
+                              <span>Open talent profile</span>
+                            </button>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="font-semibold text-ink">{a.specialty}</div>

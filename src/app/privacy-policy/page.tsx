@@ -89,6 +89,15 @@ export default function PrivacyPolicyPage() {
               <li>State professional nursing or allied health license numbers and expiration dates.</li>
               <li>Clinical certifications (AHA BLS, ACLS, PALS, TNCC, CCRN, etc.).</li>
               <li>Curriculum vitae / resume, work history, clinical specialties, and unit experience.</li>
+              <li>
+                Talent network preferences: current and preferred locations, shift, employment type, availability and
+                willingness to relocate.
+              </li>
+              <li>
+                Referral details: when someone refers a healthcare professional, the contact details (and CV, if attached)
+                of that professional and the contact details of the person referring them.
+              </li>
+              <li>Recruiter notes, communication history, follow-up dates and placement status.</li>
               <li>Facility contact details, staffing requirements, and census coverage specifications.</li>
             </ul>
           </section>
@@ -103,6 +112,10 @@ export default function PrivacyPolicyPage() {
               accessible to the public internet. Furthermore, we never submit a clinician&apos;s profile or credentials
               to any healthcare facility or vendor management system (VMS) without first discussing the assignment and
               obtaining explicit verbal or written authorization.
+            </p>
+            <p>
+              Talent network profiles are kept so our recruiters can contact you about future roles. You can ask us to
+              correct or delete your profile and CV at any time using the contact details below.
             </p>
           </section>
 

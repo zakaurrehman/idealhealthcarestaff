@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { handleApplicationSubmit } from "@/app/actions/application";
 import { US_STATES, SPECIALTIES } from "@/lib/constants";
+import { MAX_RESUME_BYTES } from "@/lib/talent-options";
 import { AlertCircle, CheckCircle2, FileText, Loader2, Lock, UploadCloud, X } from "lucide-react";
 
 interface ApplicationFormProps {
@@ -12,7 +13,6 @@ interface ApplicationFormProps {
   defaultSpecialty?: string;
 }
 
-const MAX_SIZE = 5 * 1024 * 1024;
 const VALID_TYPES = [
   "application/pdf",
   "application/msword",
@@ -28,8 +28,8 @@ export default function ApplicationForm({ jobId, jobTitle, defaultSpecialty }: A
 
   const acceptFile = (file: File | undefined | null) => {
     if (!file) return false;
-    if (file.size > MAX_SIZE) {
-      setErrorMsg("The selected resume file exceeds the 5MB size limit. Please upload a smaller document.");
+    if (file.size > MAX_RESUME_BYTES) {
+      setErrorMsg("The selected resume file exceeds the 4MB size limit. Please upload a smaller document.");
       setSelectedFile(null);
       return false;
     }
@@ -96,11 +96,11 @@ export default function ApplicationForm({ jobId, jobTitle, defaultSpecialty }: A
           Application ID: <span className="font-semibold text-ink">{successData.id}</span>
         </p>
         <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-          <Link href="/jobs" className="btn-accent">
-            Explore more jobs
+          <Link href="/join" className="btn-accent">
+            Complete your talent profile
           </Link>
-          <Link href="/" className="btn-secondary">
-            Return to homepage
+          <Link href="/jobs" className="btn-secondary">
+            Explore more jobs
           </Link>
         </div>
       </div>
@@ -243,7 +243,7 @@ export default function ApplicationForm({ jobId, jobTitle, defaultSpecialty }: A
               >
                 <UploadCloud className="h-8 w-8 text-brand-ink" aria-hidden />
                 <span className="mt-3 font-semibold text-ink">Drop your resume here, or browse</span>
-                <span className="mt-1 text-sm text-ink-3">PDF, DOC or DOCX — up to 5MB</span>
+                <span className="mt-1 text-sm text-ink-3">PDF, DOC or DOCX — up to 4MB</span>
                 <input
                   type="file"
                   aria-labelledby="ap-resume-label"

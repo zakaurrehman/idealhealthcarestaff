@@ -35,6 +35,7 @@ import {
   toPublicStaff,
   SESSION_MAX_AGE,
 } from "@/lib/auth";
+import { FULL_PERMISSIONS, normalizePermissions } from "@/lib/permissions";
 
 const ADMIN_COOKIE_NAME = "ihs_admin_session";
 
@@ -86,12 +87,7 @@ function getSuperAdminEmail(): string | undefined {
   return cleanEnvValue(process.env.ADMIN_EMAIL)?.toLowerCase();
 }
 
-const SUPER_ADMIN_PERMISSIONS: StaffPermissions = {
-  dashboard: true,
-  jobs: { view: true, create: true, edit: true, delete: true },
-  applications: { view: true, edit: true, delete: true },
-  facilities: { view: true, edit: true, delete: true },
-};
+const SUPER_ADMIN_PERMISSIONS: StaffPermissions = FULL_PERMISSIONS;
 
 export async function getAdminSession(): Promise<AdminSession | null> {
   const cookieStore = await cookies();
@@ -109,7 +105,7 @@ export async function getAdminSession(): Promise<AdminSession | null> {
   if (!session.staffId) return null;
   const liveStaff = await getStaffUserById(session.staffId);
   if (!liveStaff || !liveStaff.isActive) return null;
-  return { ...session, role: liveStaff.role, permissions: liveStaff.permissions };
+  return { ...session, role: liveStaff.role, permissions: normalizePermissions(liveStaff.permissions) };
 }
 
 export async function checkAdminAuth(): Promise<boolean> {
@@ -216,7 +212,7 @@ export async function adminLogin(
       name: staffUser.name,
       email: staffUser.email,
       staffId: staffUser.id,
-      permissions: staffUser.permissions,
+      permissions: normalizePermissions(staffUser.permissions),
     };
 
     if (!(await setSessionCookie(staffSession))) {
@@ -468,7 +464,7 @@ export async function adminCreateStaffUser(data: {
       password: hashPassword(cleanPassword),
       role: "staff_admin",
       isActive: true,
-      permissions: data.permissions,
+      permissions: normalizePermissions(data.permissions),
     });
     return { success: true, staff: toPublicStaff(newStaff) };
   } catch (e: any) {
@@ -485,7 +481,7 @@ export async function adminUpdateStaffPermissions(
     return { success: false, error: "Unauthorized: Requires Super Admin access." };
   }
 
-  const updated = await updateStaffUser(id, { permissions });
+  const updated = await updateStaffUser(id, { permissions: normalizePermissions(permissions) });
   if (!updated) return { success: false, error: "Staff account not found." };
   return { success: true, staff: toPublicStaff(updated) };
 }

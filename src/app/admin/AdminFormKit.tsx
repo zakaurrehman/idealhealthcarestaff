@@ -462,7 +462,7 @@ export function PasswordField({
 
 /* ── Permissions editor (shared by Add + Edit staff) ───────────── */
 
-type ModuleKey = "jobs" | "applications" | "facilities";
+type ModuleKey = "jobs" | "applications" | "facilities" | "candidates" | "referrals";
 const MODULES: { key: ModuleKey; title: string; description: string; actions: { key: string; label: string }[] }[] = [
   {
     key: "jobs",
@@ -495,6 +495,25 @@ const MODULES: { key: ModuleKey; title: string; description: string; actions: { 
       { key: "delete", label: "Delete" },
     ],
   },
+  {
+    key: "candidates",
+    title: "Talent pool",
+    description: "Candidate profiles, CVs, notes, follow-ups and job matching",
+    actions: [
+      { key: "view", label: "View" },
+      { key: "edit", label: "Manage" },
+      { key: "delete", label: "Delete" },
+    ],
+  },
+  {
+    key: "referrals",
+    title: "Referrals",
+    description: "Referred professionals and reward tracking",
+    actions: [
+      { key: "view", label: "View" },
+      { key: "edit", label: "Manage" },
+    ],
+  },
 ];
 
 export function PermissionsEditor({
@@ -520,6 +539,12 @@ export function PermissionsEditor({
         description="See the summary numbers on the Overview tab"
         checked={value.dashboard}
         onChange={(on) => onChange({ ...value, dashboard: on })}
+      />
+      <Switch
+        label="Analytics"
+        description="See team-wide acquisition, recruiter performance and placements"
+        checked={value.analytics}
+        onChange={(on) => onChange({ ...value, analytics: on })}
       />
       {MODULES.map((m) => {
         const perms = value[m.key] as Record<string, boolean>;

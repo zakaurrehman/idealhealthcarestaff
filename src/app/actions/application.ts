@@ -1,7 +1,7 @@
 "use server";
 
 import { submitApplication } from "@/lib/db";
-import { getSupabaseAdmin, isSupabaseAdminConfigured } from "@/lib/supabase";
+import { linkApplicationToCandidate, saveCandidateFromWebsite, storeResume } from "@/lib/talent";
 import { sendNotificationEmail } from "@/lib/email";
 
 export interface ApplicationSubmitResult {
@@ -11,13 +11,6 @@ export interface ApplicationSubmitResult {
   error?: string;
   isPersisted?: boolean;
 }
-
-const ALLOWED_MIME_TYPES = [
-  "application/pdf",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-];
-const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
 
 export async function handleApplicationSubmit(
   formData: FormData
@@ -54,51 +47,15 @@ export async function handleApplicationSubmit(
       return { success: false, error: "You must acknowledge and agree to the applicant privacy terms." };
     }
 
-    // Handle resume file upload
     const resumeFile = formData.get("resume") as File | null;
     let resumeUrl = "";
     let resumeFilename = "";
 
     if (resumeFile && resumeFile.size > 0) {
-      // Validate file size
-      if (resumeFile.size > MAX_FILE_SIZE) {
-        return { success: false, error: "Resume file size exceeds the 5MB maximum limit." };
-      }
-
-      // Validate file type
-      if (!ALLOWED_MIME_TYPES.includes(resumeFile.type)) {
-        return {
-          success: false,
-          error: "Invalid file format. Please upload a PDF, DOC, or DOCX document.",
-        };
-      }
-
-      resumeFilename = resumeFile.name.replace(/[^a-zA-Z0-9.-]/g, "_");
-
-      // Secure upload to private Supabase Storage if configured
-      if (isSupabaseAdminConfigured()) {
-        const adminClient = getSupabaseAdmin();
-        if (adminClient) {
-          const fileBuffer = await resumeFile.arrayBuffer();
-          const storagePath = `resumes/${jobId || "general"}/${Date.now()}_${resumeFilename}`;
-          const { data: uploadData, error: uploadError } = await adminClient.storage
-            .from("resumes")
-            .upload(storagePath, Buffer.from(fileBuffer), {
-              contentType: resumeFile.type,
-              upsert: false,
-            });
-
-          if (!uploadError && uploadData) {
-            resumeUrl = uploadData.path;
-          } else {
-            console.warn("Supabase private bucket upload warning:", uploadError);
-            resumeUrl = `private-storage/${storagePath}`;
-          }
-        }
-      } else {
-        // Fallback reference path for staging/dev without active AWS S3/Supabase storage
-        resumeUrl = `resumes/local/${Date.now()}_${resumeFilename}`;
-      }
+      const stored = await storeResume(resumeFile, "resumes");
+      if (stored.error) return { success: false, error: stored.error };
+      resumeUrl = stored.path ?? "";
+      resumeFilename = stored.filename ?? "";
     }
 
     // Persist to database
@@ -116,6 +73,27 @@ export async function handleApplicationSubmit(
       coverNote: coverNote || undefined,
       consentGiven: true,
     });
+
+    // Add the applicant to the talent pool. The application itself is already saved,
+    // so a problem here must not turn it into an error for the applicant.
+    try {
+      const { candidate } = await saveCandidateFromWebsite(
+        {
+          fullName,
+          email,
+          phone,
+          specialty,
+          yearsExperience: Number(yearsOfExperience.match(/\d+/)?.[0] ?? 0),
+          licenseState: primaryLicenseState || undefined,
+          resumePath: resumeUrl || undefined,
+          resumeFilename: resumeUrl ? resumeFilename : undefined,
+        },
+        { source: "application", body: `Applied for ${jobTitle}`, meta: { applicationId: savedApp.id } }
+      );
+      if (savedApp.isPersisted) await linkApplicationToCandidate(savedApp.id, candidate.id);
+    } catch (e) {
+      console.error("Could not add applicant to the talent pool:", e);
+    }
 
     // Send notification email (dispatches via provider if configured, logs in dev/staging)
     await sendNotificationEmail({

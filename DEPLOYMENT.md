@@ -41,6 +41,8 @@ NEXT_PUBLIC_SITE_URL=https://idealhealthcarestaffing.com
    - `public.facility_inquiries`: Institutional B2B lead capture.
    - `public.job_alerts`: Candidate subscription alerts.
    - `resumes` Private Storage Bucket: Configured with Row Level Security (RLS) so resumes are never publicly readable.
+5. Run `supabase/migrations/20250102000000_staff_users.sql` (staff logins).
+6. Run `supabase/migrations/20250103000000_talent_pool.sql` (talent pool, referrals and recruiter dashboard). It is safe to run more than once and copies past applicants into the talent pool.
 
 ---
 
@@ -51,7 +53,7 @@ NEXT_PUBLIC_SITE_URL=https://idealhealthcarestaffing.com
 - Candidate files can only be accessed through the protected Admin Portal (`/admin`) using service role authorization.
 - Resumes are validated on both client and server:
   - Allowed file formats: PDF (`.pdf`), Word (`.doc`, `.docx`).
-  - Maximum file size: 5 MB.
+  - Maximum file size: 4 MB (Vercel rejects requests over 4.5 MB).
 
 ---
 

@@ -12,7 +12,8 @@ const COLUMNS = [
       { href: "/jobs?search=Emergency", label: "Emergency Room (ER)" },
       { href: "/jobs?search=OR", label: "Operating Room (OR)" },
       { href: "/jobs?department=Allied+Health", label: "Allied Health & Therapy" },
-      { href: "/apply/general", label: "Submit a General Profile" },
+      { href: "/join", label: "Join Our Talent Network" },
+      { href: "/refer", label: "Refer a Professional" },
     ],
   },
   {

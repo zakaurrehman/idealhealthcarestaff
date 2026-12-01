@@ -12,6 +12,8 @@ import Logo from "@/components/Logo";
 
 const NAV_LINKS = [
   { href: "/jobs", label: "Find Jobs" },
+  { href: "/join", label: "Join Network" },
+  { href: "/refer", label: "Refer" },
   { href: "/facilities", label: "For Facilities" },
   { href: "/#specialties", label: "Specialties" },
   { href: "/privacy-policy", label: "Compliance" },
@@ -91,7 +93,7 @@ export default function Navbar() {
                         href={link.href}
                         onMouseEnter={() => setHovered(link.href)}
                         aria-current={active ? "page" : undefined}
-                        className={`relative z-10 flex items-center gap-2 rounded-full px-4 py-2 text-[0.9375rem] font-medium transition-colors ${
+                        className={`relative z-10 flex items-center gap-2 whitespace-nowrap rounded-full px-2.5 py-2 text-sm font-medium transition-colors xl:px-4 xl:text-[0.9375rem] ${
                           active ? "text-ink" : "text-ink-2 hover:text-ink"
                         }`}
                       >

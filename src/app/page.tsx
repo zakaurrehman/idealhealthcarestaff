@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Stethoscope,
   UserCheck,
+  UserPlus,
 } from "lucide-react";
 import { getJobs } from "@/lib/db";
 import JobCard from "@/components/JobCard";
@@ -377,7 +378,7 @@ export default async function HomePage() {
           {/* Illustrative "clinician file" — what each submission includes */}
           <Reveal delay={0.15}>
             <div className="relative">
-              <div className="absolute -inset-5 rounded-[2.5rem] bg-dots" aria-hidden />
+              <div className="absolute -inset-4 rounded-[2.5rem] bg-dots sm:-inset-5" aria-hidden />
               <div className="relative rounded-[2rem] border border-line bg-surface p-6 shadow-lift sm:p-8">
                 <div className="flex items-center justify-between gap-4 border-b border-line pb-5">
                   <div className="flex items-center gap-3">
@@ -411,6 +412,46 @@ export default async function HomePage() {
             </div>
           </Reveal>
         </div>
+      </section>
+
+      {/* ================================================================
+          TALENT NETWORK & REFERRALS
+          ================================================================ */}
+      <section aria-label="Talent network and referrals" className="pb-20 sm:pb-24">
+        <Stagger className="container-page grid gap-6 md:grid-cols-2">
+          {[
+            {
+              icon: UserCheck,
+              title: "Join our talent network",
+              text: "Register your profile and CV once, and let recruiters match you with roles that fit your license and preferences.",
+              href: "/join",
+              cta: "Create your profile",
+            },
+            {
+              icon: UserPlus,
+              title: "Refer a healthcare professional",
+              text: "Know a great nurse or allied health clinician? Introduce them and we'll take it from there.",
+              href: "/refer",
+              cta: "Make a referral",
+            },
+          ].map(({ icon: Icon, ...card }) => (
+            <StaggerItem key={card.href} className="h-full">
+              <SpotlightCard className="h-full rounded-[1.75rem] border border-line bg-surface transition-[border-color,transform] duration-300 hover:border-brand/35">
+                <Link href={card.href} className="group flex h-full flex-col p-7 sm:p-9">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand-ink transition-transform duration-500 group-hover:-rotate-[10deg] group-hover:scale-[1.18]">
+                    <Icon className="h-6 w-6" aria-hidden />
+                  </span>
+                  <h2 className="mt-6 font-display text-title font-medium text-ink">{card.title}</h2>
+                  <p className="mt-3 flex-1 leading-relaxed text-ink-2">{card.text}</p>
+                  <span className="mt-7 inline-flex items-center gap-1.5 font-semibold text-brand-ink">
+                    {card.cta}
+                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden />
+                  </span>
+                </Link>
+              </SpotlightCard>
+            </StaggerItem>
+          ))}
+        </Stagger>
       </section>
 
       <CtaBand

@@ -150,8 +150,8 @@ export default async function JobsPage(props: JobsPageProps) {
               <Link href="/jobs" className="btn-accent">
                 Clear all filters
               </Link>
-              <Link href="/apply/general" className="btn-secondary">
-                Submit a general profile
+              <Link href="/join" className="btn-secondary">
+                Join our talent network
               </Link>
             </div>
           </div>
@@ -183,8 +183,8 @@ export default async function JobsPage(props: JobsPageProps) {
                 response units, and upcoming contract blocks across leading medical networks.
               </p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-                <Link href="/apply/general" className="btn-light btn-shine group">
-                  Submit a general profile
+                <Link href="/join" className="btn-light btn-shine group">
+                  Join our talent network
                   <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                 </Link>
                 <a href={COMPANY_INFO.phoneHref} className="btn-on-dark">

@@ -31,6 +31,11 @@
     --accent-ink: 176 72 44;      /* #B0482C coral text (5.2:1) */
     --accent-soft: 252 236 229;   /* #FCECE5 */
 
+    --chart-1: #0093a0;
+    --chart-2: #cf5a3a;
+    --chart-3: #7a5cc4;
+    --chart-4: #b98300;
+
     color-scheme: light;
   }
 
@@ -55,6 +60,11 @@
     --accent: 240 140 110;
     --accent-ink: 245 160 135;
     --accent-soft: 58 32 26;
+
+    --chart-1: #1f9aa8;
+    --chart-2: #d9684a;
+    --chart-3: #8f74d8;
+    --chart-4: #b98a1c;
 
     color-scheme: dark;
   }
@@ -322,8 +332,9 @@
     transform: none;
   }
 }
+/* Not `both`: a retained end state would trap position:fixed dialogs inside this wrapper. */
 .page-enter {
-  animation: page-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: page-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 /* Headline words slide up from behind a mask; padding keeps italics and descenders unclipped */
