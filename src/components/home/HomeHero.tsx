@@ -218,7 +218,7 @@ export default function HomeHero() {
                   <div className="zoom-settle absolute inset-0" style={{ "--delay": "0.35s" } as React.CSSProperties}>
                     <Image
                       src="/images/hero-nurse.jpg"
-                      alt="Smiling registered nurse with long blonde hair in black scrubs"
+                      alt="Clinician with long blonde hair in a white coat and stethoscope, seated at a desk with arms folded"
                       fill
                       priority
                       sizes="(min-width: 1280px) 500px, (min-width: 1024px) 40vw, 416px"

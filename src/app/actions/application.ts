@@ -2,7 +2,8 @@
 
 import { submitApplication } from "@/lib/db";
 import { linkApplicationToCandidate, saveCandidateFromWebsite, storeResume } from "@/lib/talent";
-import { sendNotificationEmail } from "@/lib/email";
+import { COMPANY_INFO } from "@/lib/constants";
+import { notifyStaff } from "@/lib/email";
 
 export interface ApplicationSubmitResult {
   success: boolean;
@@ -95,20 +96,18 @@ export async function handleApplicationSubmit(
       console.error("Could not add applicant to the talent pool:", e);
     }
 
-    // Send notification email (dispatches via provider if configured, logs in dev/staging)
-    await sendNotificationEmail({
-      to: process.env.ADMIN_NOTIFICATION_EMAIL || "leads@idealhealthcarestaffing.com",
-      subject: `New Candidate Application: ${fullName} (${specialty})`,
-      html: `<h2>New Candidate Application Received</h2>
-<p><strong>Position:</strong> ${jobTitle}</p>
-<p><strong>Candidate:</strong> ${fullName}</p>
-<p><strong>Email:</strong> ${email} | <strong>Phone:</strong> ${phone}</p>
-<p><strong>Specialty:</strong> ${specialty} | <strong>Experience:</strong> ${yearsOfExperience}</p>
-<p><strong>License State:</strong> ${primaryLicenseState || "N/A"}</p>
-<p><strong>Resume File:</strong> ${resumeFilename || "None uploaded"}</p>
-<p><strong>Cover Note:</strong> ${coverNote || "None"}</p>
-<p><strong>Application ID:</strong> ${savedApp.id}</p>`,
-    });
+    await notifyStaff(`New Candidate Application: ${fullName} (${specialty})`, [
+      ["Position", jobTitle],
+      ["Candidate", fullName],
+      ["Email", email],
+      ["Phone", phone],
+      ["Specialty", specialty],
+      ["Experience", yearsOfExperience],
+      ["License State", primaryLicenseState],
+      ["Resume File", resumeFilename],
+      ["Cover Note", coverNote],
+      ["Application ID", savedApp.id],
+    ]);
 
     return {
       success: true,
@@ -120,7 +119,7 @@ export async function handleApplicationSubmit(
     console.error("Application submission server error:", err);
     return {
       success: false,
-      error: "An unexpected error occurred while processing your application. Please try again or contact our clinical team directly.",
+      error: `We couldn't save your application just now, so it has not been sent. Please try again, or call us on ${COMPANY_INFO.phone}.`,
     };
   }
 }

@@ -1,7 +1,8 @@
 "use server";
 
 import { submitFacilityInquiry } from "@/lib/db";
-import { sendNotificationEmail } from "@/lib/email";
+import { COMPANY_INFO } from "@/lib/constants";
+import { notifyStaff } from "@/lib/email";
 
 export interface FacilitySubmitResult {
   success: boolean;
@@ -64,21 +65,18 @@ export async function handleFacilityInquirySubmit(
       details: details || undefined,
     });
 
-    // Notify clinical accounts team (dispatches if EMAIL_PROVIDER_API_KEY configured, logs safely if not)
-    await sendNotificationEmail({
-      to: process.env.ADMIN_NOTIFICATION_EMAIL || "leads@idealhealthcarestaffing.com",
-      subject: `New Facility Staffing Order: ${facilityName} (${city}, ${state})`,
-      html: `<h2>New Healthcare Facility Staffing Request</h2>
-<p><strong>Facility:</strong> ${facilityName}</p>
-<p><strong>Contact:</strong> ${contactName} (${contactTitle || "N/A"})</p>
-<p><strong>Email:</strong> ${email} | <strong>Phone:</strong> ${phone}</p>
-<p><strong>Location:</strong> ${city}, ${state}</p>
-<p><strong>Facility Type:</strong> ${facilityType}</p>
-<p><strong>Staffing Needs:</strong> ${staffingNeeds}</p>
-<p><strong>Urgency:</strong> ${urgency}</p>
-<p><strong>Details:</strong> ${details || "None provided"}</p>
-<p><strong>Reference ID:</strong> ${savedInquiry.id}</p>`,
-    });
+    await notifyStaff(`New Facility Staffing Order: ${facilityName} (${city}, ${state})`, [
+      ["Facility", facilityName],
+      ["Contact", contactTitle ? `${contactName} (${contactTitle})` : contactName],
+      ["Email", email],
+      ["Phone", phone],
+      ["Location", `${city}, ${state}`],
+      ["Facility Type", facilityType],
+      ["Staffing Needs", staffingNeeds],
+      ["Urgency", urgency],
+      ["Details", details],
+      ["Reference ID", savedInquiry.id],
+    ]);
 
     return {
       success: true,
@@ -90,7 +88,7 @@ export async function handleFacilityInquirySubmit(
     console.error("Facility inquiry submission error:", err);
     return {
       success: false,
-      error: "Unable to process staffing inquiry at this time. Please try again or reach our facility services desk directly.",
+      error: `We couldn't save your request just now, so it has not been sent. Please try again, or call us on ${COMPANY_INFO.phone}.`,
     };
   }
 }

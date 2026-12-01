@@ -13,7 +13,7 @@ import type {
 } from "@/types";
 import { getAdminSession } from "@/app/actions/admin";
 import { getJobById } from "@/lib/db";
-import { sendNotificationEmail } from "@/lib/email";
+import { notifyStaff } from "@/lib/email";
 import { US_STATES } from "@/lib/constants";
 import {
   AVAILABILITY_OPTIONS,
@@ -77,20 +77,9 @@ function isDate(v: unknown): v is string {
 const phoneOk = (v: string) => v.replace(/\D/g, "").length >= 10;
 const stateOk = (v: string) => STATE_CODES.has(v);
 
-const escapeHtml = (v: string) =>
-  v.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-
-/** Alerts staff by email. Contains contact basics only; licences and CVs stay in the portal. */
-async function notify(subject: string, rows: [string, string][]) {
-  const to = process.env.ADMIN_NOTIFICATION_EMAIL;
-  if (!to) return;
-  await sendNotificationEmail({
-    to,
-    subject: subject.replace(/[\r\n]+/g, " "),
-    html: `${rows.map(([k, v]) => `<p><strong>${k}:</strong> ${escapeHtml(v || "Not given")}</p>`).join("")}
-<p>Sign in to the staff portal to see the full profile.</p>`,
-  });
-}
+/** Contact basics only; licences and CVs stay in the portal. */
+const notify = (subject: string, rows: [string, string][]) =>
+  notifyStaff(subject, rows, "Sign in to the staff portal to see the full profile.");
 
 export interface PublicFormResult {
   success: boolean;

@@ -16,7 +16,10 @@ export default function FacilityInquiryForm() {
     setErrorMsg(null);
 
     const formData = new FormData(e.currentTarget);
-    const res = await handleFacilityInquirySubmit(formData);
+    const res = await handleFacilityInquirySubmit(formData).catch(() => ({
+      success: false as const,
+      error: "We couldn't reach the server, so your request has not been sent. Please check your connection and try again.",
+    }));
 
     setSubmitting(false);
     if (!res.success) {

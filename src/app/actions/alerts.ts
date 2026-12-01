@@ -22,5 +22,10 @@ export async function handleJobAlertSubscription(
     };
   }
 
-  return await subscribeJobAlert(email, specialty, state, employmentType);
+  try {
+    return await subscribeJobAlert(email, specialty, state, employmentType);
+  } catch (err) {
+    console.error("Job alert subscription error:", err);
+    return { success: false, message: "We couldn't save your subscription just now. Please try again in a moment." };
+  }
 }

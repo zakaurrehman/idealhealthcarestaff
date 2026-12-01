@@ -36,7 +36,10 @@ export default function JobAlertModal({ isOpen, onClose }: { isOpen: boolean; on
     setStatus(null);
 
     const formData = new FormData(e.currentTarget);
-    const res = await handleJobAlertSubscription(formData);
+    const res = await handleJobAlertSubscription(formData).catch(() => ({
+      success: false,
+      message: "We couldn't reach the server. Please check your connection and try again.",
+    }));
 
     setSubmitting(false);
     setStatus(res);
@@ -92,7 +95,7 @@ export default function JobAlertModal({ isOpen, onClose }: { isOpen: boolean; on
                 states.
               </p>
 
-              {status ? (
+              {status && (
                 <div
                   role={status.success ? "status" : "alert"}
                   className={`mt-6 rounded-2xl border p-4 text-sm leading-relaxed ${
@@ -109,17 +112,14 @@ export default function JobAlertModal({ isOpen, onClose }: { isOpen: boolean; on
                     )}
                     <span>{status.message}</span>
                   </div>
-                  {status.success ? (
+                  {status.success && (
                     <button type="button" onClick={onClose} className="btn-secondary btn-sm mt-4">
                       Close
                     </button>
-                  ) : (
-                    <button type="button" onClick={() => setStatus(null)} className="mt-3 font-semibold underline">
-                      Try again
-                    </button>
                   )}
                 </div>
-              ) : (
+              )}
+              {!status?.success && (
                 <form onSubmit={handleSubmit} className="mt-6 space-y-4">
                   <div>
                     <label htmlFor="alert-email" className="field-label">

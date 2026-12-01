@@ -122,20 +122,6 @@ export async function adminLogin(
 
   const expectedPassword = getExpectedAdminPassword();
 
-  // Safe server-side diagnostic logging (checks existence without printing secret)
-  console.log("[AdminAuth Diagnostic]", {
-    timestamp: new Date().toISOString(),
-    hasAdminPassword: Boolean(process.env.ADMIN_PASSWORD),
-    adminPasswordLen: process.env.ADMIN_PASSWORD ? process.env.ADMIN_PASSWORD.length : 0,
-    hasAdminPassAlias: Boolean(process.env.ADMIN_PASS),
-    hasSuperAdminPassAlias: Boolean(process.env.SUPER_ADMIN_PASSWORD),
-    expectedPasswordResolved: Boolean(expectedPassword),
-    nodeEnv: process.env.NODE_ENV,
-    vercelEnv: process.env.VERCEL_ENV,
-    hasEmailInput: Boolean(cleanEmail),
-    hasPasswordInput: Boolean(cleanPass),
-  });
-
   if (!cleanPass) {
     return { success: false, error: "Password or passcode is required." };
   }
@@ -172,7 +158,7 @@ export async function adminLogin(
       const superSession: AdminSession = {
         role: "super_admin",
         name: "Super Administrator",
-        email: superAdminEmail || "admin@idealhealthcarestaffing.com",
+        email: superAdminEmail || "admin@idealhealthcarestaff.com",
         permissions: SUPER_ADMIN_PERMISSIONS,
       };
 

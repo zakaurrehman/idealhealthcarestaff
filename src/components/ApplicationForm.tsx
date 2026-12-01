@@ -65,7 +65,10 @@ export default function ApplicationForm({ jobId, jobTitle, defaultSpecialty }: A
       formData.set("resume", selectedFile);
     }
 
-    const res = await handleApplicationSubmit(formData);
+    const res = await handleApplicationSubmit(formData).catch(() => ({
+      success: false as const,
+      error: "We couldn't reach the server, so your application has not been sent. Please check your connection and try again.",
+    }));
     setSubmitting(false);
 
     if (!res.success) {

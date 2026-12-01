@@ -98,6 +98,16 @@ let fallbackFacilityInquiries: FacilityInquiry[] = [
 
 let fallbackJobAlerts: JobAlert[] = [];
 
+/**
+ * The in-memory stores are for local development only. With a database configured, or in
+ * production, keeping a visitor's submission in memory would lose it while reporting success.
+ */
+function assertMemoryAllowed(what: string) {
+  if (process.env.NODE_ENV === "production" || isSupabaseConfigured()) {
+    throw new Error(`${what} could not be saved to the database.`);
+  }
+}
+
 // ====================================================================
 // JOBS
 // ====================================================================
@@ -490,7 +500,7 @@ export async function submitApplication(
     }
   }
 
-  // Resilient fallback for unconfigured environments
+  assertMemoryAllowed("Application");
   fallbackApplications.unshift(newApp);
   return newApp;
 }
@@ -663,6 +673,7 @@ export async function submitFacilityInquiry(
     }
   }
 
+  assertMemoryAllowed("Facility inquiry");
   fallbackFacilityInquiries.unshift(newInq);
   return newInq;
 }
@@ -817,7 +828,10 @@ export async function subscribeJobAlert(
   }
 
   newAlert.isPersisted = isPersisted;
-  fallbackJobAlerts.push(newAlert);
+  if (!isPersisted) {
+    assertMemoryAllowed("Job alert");
+    fallbackJobAlerts.push(newAlert);
+  }
   return {
     success: true,
     isPersisted,

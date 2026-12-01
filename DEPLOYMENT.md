@@ -15,17 +15,17 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
 SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key-do-not-expose
 
 # Admin Portal Authentication
-ADMIN_EMAIL=admin@idealhealthcarestaffing.com
+ADMIN_EMAIL=admin@idealhealthcarestaff.com
 ADMIN_PASSWORD=your-secure-admin-portal-password
 ADMIN_SECRET_TOKEN=your-random-32-byte-hex-token
 
 # Email Provider Configuration (Resend / SendGrid / AWS SES)
 EMAIL_PROVIDER_API_KEY=re_your_api_key
-FROM_EMAIL=notifications@idealhealthcarestaffing.com
-ADMIN_NOTIFICATION_EMAIL=leads@idealhealthcarestaffing.com
+FROM_EMAIL=notifications@idealhealthcarestaff.com
+ADMIN_NOTIFICATION_EMAIL=leads@idealhealthcarestaff.com
 
 # Site Configuration
-NEXT_PUBLIC_SITE_URL=https://idealhealthcarestaffing.com
+NEXT_PUBLIC_SITE_URL=https://idealhealthcarestaff.com
 ```
 
 ---
@@ -106,8 +106,8 @@ npm run start
 ## 6. Custom Domain & HTTPS Configuration
 
 1. In your domain registrar (e.g. Cloudflare, GoDaddy, Namecheap), add the required DNS records provided by Vercel:
-   - `A` record pointing to `76.76.21.21` (for apex domain `idealhealthcarestaffing.com`)
-   - `CNAME` record pointing to `cname.vercel-dns.com` (for `www` subdomain or staging subdomain `staging.idealhealthcarestaffing.com`)
+   - `A` record pointing to `76.76.21.21` (for apex domain `idealhealthcarestaff.com`)
+   - `CNAME` record pointing to `cname.vercel-dns.com` (for `www` subdomain or staging subdomain `staging.idealhealthcarestaff.com`)
 2. Vercel automatically provisions and renews SSL/TLS certificates via Let's Encrypt.
 3. Enforce **Always Use HTTPS** and **HSTS** (HTTP Strict Transport Security).
 

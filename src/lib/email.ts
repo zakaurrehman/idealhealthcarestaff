@@ -7,8 +7,7 @@
  */
 
 const EMAIL_API_KEY = process.env.EMAIL_PROVIDER_API_KEY;
-const FROM_EMAIL = process.env.FROM_EMAIL || "notifications@idealhealthcarestaffing.com";
-const ADMIN_EMAIL = process.env.ADMIN_NOTIFICATION_EMAIL || "leads@idealhealthcarestaffing.com";
+const FROM_EMAIL = process.env.FROM_EMAIL || "notifications@idealhealthcarestaff.com";
 
 export const isEmailConfigured = (): boolean => {
   return Boolean(EMAIL_API_KEY && EMAIL_API_KEY.startsWith("re_") && EMAIL_API_KEY.length > 10);
@@ -59,4 +58,27 @@ Status: Skipped real delivery because EMAIL_PROVIDER_API_KEY is not configured.`
     console.error("Email service exception:", err);
     return { success: false, error: err?.message || "Failed to transmit notification email." };
   }
+}
+
+const escapeHtml = (v: string) =>
+  v.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+/**
+ * Alerts staff about a website submission. There is deliberately no default inbox: applicant
+ * details must never be sent to an address nobody chose. Values are escaped because they
+ * come from public forms.
+ */
+export async function notifyStaff(subject: string, rows: [label: string, value: string][], note?: string): Promise<void> {
+  const to = process.env.ADMIN_NOTIFICATION_EMAIL?.trim();
+  if (!to) {
+    console.warn("[Email Service] ADMIN_NOTIFICATION_EMAIL is not set, so no staff alert was sent.");
+    return;
+  }
+  await sendNotificationEmail({
+    to,
+    subject: subject.replace(/[\r\n]+/g, " "),
+    html:
+      rows.map(([label, value]) => `<p><strong>${label}:</strong> ${escapeHtml(value || "Not given")}</p>`).join("\n") +
+      (note ? `\n<p>${note}</p>` : ""),
+  });
 }
